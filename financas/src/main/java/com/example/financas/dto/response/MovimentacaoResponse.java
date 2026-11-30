@@ -18,4 +18,5 @@ public record MovimentacaoResponse(
     Long categoriaId,
     String categoriaNome,
     Long tituloId,
-    Long usuarioId) {}
+    Long usuarioId,
+    Boolean agendada) {}

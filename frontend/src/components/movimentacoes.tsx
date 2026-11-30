@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Money } from "@/components/money";
 import { Pill } from "@/components/status-badge";
+import { calcularSaldosExtrato } from "@/lib/domain-rules";
 import { formatDate, formatMoney } from "@/lib/format";
 import { useEstornar, useMovimentacao } from "@/lib/queries";
 import type { Movimentacao } from "@/lib/types";
@@ -24,8 +25,18 @@ export function origemDe(mov: Pick<Movimentacao, "tituloId" | "categoriaId">): O
   return "avulsa";
 }
 
-export function OrigemPill({ mov }: { mov: Pick<Movimentacao, "tituloId" | "categoriaId"> }) {
+export function OrigemPill({ mov }: { mov: Pick<Movimentacao, "tituloId" | "categoriaId" | "agendada"> }) {
   const origem = origemDe(mov);
+  if (mov.agendada) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <Pill tone="alerta">Agendada</Pill>
+        <Pill tone="ink" dot={false}>
+          Transferência
+        </Pill>
+      </span>
+    );
+  }
   if (origem === "titulo")
     return (
       <Pill tone="neutral" dot={false}>
@@ -47,6 +58,9 @@ export function OrigemPill({ mov }: { mov: Pick<Movimentacao, "tituloId" | "cate
 
 function textoEstorno(mov: Movimentacao) {
   const origem = origemDe(mov);
+  if (mov.agendada) {
+    return "Esta transferência ainda está agendada para data futura. As duas pontas serão canceladas e removidas sem alterar os saldos atuais.";
+  }
   if (origem === "transferencia")
     return "Esta movimentação faz parte de uma transferência. As duas pontas (saída na origem e entrada no destino) serão estornadas juntas.";
   if (origem === "titulo")
@@ -66,14 +80,7 @@ export function MovimentacoesTable({ movimentacoes, loading, mostrarConta = true
   const [estornando, setEstornando] = useState<Movimentacao | null>(null);
   const estornar = useEstornar();
 
-  const saldos: number[] = [];
-  if (saldoInicial !== undefined) {
-    let acumulado = saldoInicial;
-    for (const mov of movimentacoes) {
-      acumulado += mov.tipo === "RECEITA" ? mov.valor : -mov.valor;
-      saldos.push(acumulado);
-    }
-  }
+  const saldos = saldoInicial !== undefined ? calcularSaldosExtrato(saldoInicial, movimentacoes) : [];
 
   return (
     <>
@@ -122,7 +129,7 @@ export function MovimentacoesTable({ movimentacoes, loading, mostrarConta = true
                 </TableCell>
                 {saldoInicial !== undefined && (
                   <TableCell className="hidden text-right text-muted-foreground sm:table-cell">
-                    <Money value={saldos[index]} />
+                    {saldos[index] === null ? <span className="text-xs text-alerta">Agendada</span> : <Money value={saldos[index]} />}
                   </TableCell>
                 )}
                 <TableCell className="pr-5 text-right">
@@ -132,14 +139,14 @@ export function MovimentacoesTable({ movimentacoes, loading, mostrarConta = true
                         <MoreHorizontal />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
+                    <DropdownMenuContent align="end" className="w-48">
                       <DropdownMenuItem onSelect={() => setDetalhe(mov.idMovimentacao)}>
                         <Eye />
                         Detalhes
                       </DropdownMenuItem>
                       <DropdownMenuItem variant="destructive" onSelect={() => setEstornando(mov)}>
                         <Undo2 />
-                        Estornar
+                        {mov.agendada ? "Cancelar agendamento" : "Estornar"}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -162,9 +169,9 @@ export function MovimentacoesTable({ movimentacoes, loading, mostrarConta = true
       <ConfirmDialog
         open={!!estornando}
         onOpenChange={(open) => !open && setEstornando(null)}
-        title="Estornar movimentação?"
+        title={estornando?.agendada ? "Cancelar transferência agendada?" : "Estornar movimentação?"}
         description={estornando ? textoEstorno(estornando) : ""}
-        confirmLabel="Estornar"
+        confirmLabel={estornando?.agendada ? "Cancelar agendamento" : "Estornar"}
         destructive
         loading={estornar.isPending}
         onConfirm={() => estornando && estornar.mutate(estornando.idMovimentacao, { onSuccess: () => setEstornando(null) })}
@@ -189,7 +196,11 @@ function MovimentacaoSheet({
       <SheetContent className="w-full gap-0 sm:max-w-md">
         <SheetHeader className="border-b p-6">
           <SheetTitle>Movimentação #{id}</SheetTitle>
-          <SheetDescription>Fato realizado no caixa. Correções são feitas por estorno.</SheetDescription>
+          <SheetDescription>
+            {mov?.agendada
+              ? "Transferência agendada para data futura. Ainda não impactou os saldos das contas."
+              : "Fato realizado no caixa. Correções são feitas por estorno."}
+          </SheetDescription>
         </SheetHeader>
         <Skeleton id="movimentacao-detalhe" data={mov} label="Carregando movimentação">
           {(mov) => (
@@ -200,7 +211,9 @@ function MovimentacaoSheet({
                   origemDe(mov) === "transferencia" ? "bg-secondary" : mov.tipo === "RECEITA" ? "bg-receita-soft" : "bg-despesa-soft",
                 )}
               >
-                <p className="text-xs font-medium text-muted-foreground">{mov.tipo === "RECEITA" ? "Entrada" : "Saída"}</p>
+                <p className="text-xs font-medium text-muted-foreground">
+                  {mov.agendada ? (mov.tipo === "RECEITA" ? "Entrada agendada" : "Saída agendada") : mov.tipo === "RECEITA" ? "Entrada" : "Saída"}
+                </p>
                 <p className="mt-1 text-3xl font-semibold tracking-tight">
                   <Money value={mov.valor} tipo={mov.tipo} colored={origemDe(mov) !== "transferencia"} />
                 </p>
@@ -215,7 +228,7 @@ function MovimentacaoSheet({
               </dl>
               <Button variant="destructive" className="mt-6 w-full" onClick={() => onEstornar(mov)}>
                 <Undo2 />
-                Estornar movimentação
+                {mov.agendada ? "Cancelar agendamento" : "Estornar movimentação"}
               </Button>
             </div>
           )}

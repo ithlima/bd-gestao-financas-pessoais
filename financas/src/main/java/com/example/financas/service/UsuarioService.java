@@ -1,11 +1,13 @@
 package com.example.financas.service;
 
+import com.example.financas.config.TokenService;
 import com.example.financas.dto.request.UsuarioRequest;
 import com.example.financas.dto.response.UsuarioResponse;
 import com.example.financas.entity.Usuario;
-import com.example.financas.exception.RecursoDuplicadoException;
+import com.example.financas.exception.CadastroNaoConcluidoException;
 import com.example.financas.exception.RecursoEmUsoException;
 import com.example.financas.exception.RecursoNaoEncontradoException;
+import com.example.financas.exception.RegraNegocioException;
 import com.example.financas.mapper.UsuarioMapper;
 import com.example.financas.repository.CategoriaRepository;
 import com.example.financas.repository.ContaRepository;
@@ -15,6 +17,8 @@ import com.example.financas.repository.UsuarioRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.List;
 
 @Service
@@ -26,6 +30,7 @@ public class UsuarioService {
   private final ContaRepository contaRepository;
   private final CategoriaRepository categoriaRepository;
   private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+  private final TokenService tokenService;
 
   public UsuarioService(
       UsuarioRepository usuarioRepository,
@@ -33,13 +38,15 @@ public class UsuarioService {
       MovimentacaoRepository movimentacaoRepository,
       ContaRepository contaRepository,
       CategoriaRepository categoriaRepository,
-      org.springframework.security.crypto.password.PasswordEncoder passwordEncoder) {
+      org.springframework.security.crypto.password.PasswordEncoder passwordEncoder,
+      TokenService tokenService) {
     this.usuarioRepository = usuarioRepository;
     this.tituloRepository = tituloRepository;
     this.movimentacaoRepository = movimentacaoRepository;
     this.contaRepository = contaRepository;
     this.categoriaRepository = categoriaRepository;
     this.passwordEncoder = passwordEncoder;
+    this.tokenService = tokenService;
   }
 
   @Transactional(readOnly = true)
@@ -55,14 +62,17 @@ public class UsuarioService {
   @Transactional
   public UsuarioResponse criar(UsuarioRequest request) {
     String emailNormalizado = request.email().trim().toLowerCase(java.util.Locale.ROOT);
+    // Executa o hash antes da verificação de existência para mitigar enumeração por tempo de resposta.
+    String senhaCriptografada = passwordEncoder.encode(request.senha());
     if (usuarioRepository.existsByEmail(emailNormalizado)) {
-      throw new RecursoDuplicadoException("Já existe um usuário com o e-mail " + emailNormalizado);
+      throw new CadastroNaoConcluidoException(
+          "Não foi possível concluir o cadastro com os dados informados. Verifique as informações ou, caso já possua conta, faça login ou recupere sua senha");
     }
 
     Usuario usuario = new Usuario();
     usuario.setNome(request.nome().trim());
     usuario.setEmail(emailNormalizado);
-    usuario.setSenha(passwordEncoder.encode(request.senha()));
+    usuario.setSenha(senhaCriptografada);
     usuario.setAtivo(request.ativoOuPadrao());
 
     return UsuarioMapper.toResponse(usuarioRepository.save(usuario));
@@ -75,7 +85,8 @@ public class UsuarioService {
 
     if (!usuario.getEmail().equalsIgnoreCase(emailNormalizado)
         && usuarioRepository.existsByEmail(emailNormalizado)) {
-      throw new RecursoDuplicadoException("Já existe um usuário com o e-mail " + emailNormalizado);
+      throw new CadastroNaoConcluidoException(
+          "Não foi possível atualizar os dados da conta com as informações fornecidas");
     }
 
     usuario.setNome(request.nome().trim());
@@ -86,6 +97,35 @@ public class UsuarioService {
     usuario.setAtivo(request.ativoOuPadrao());
 
     return UsuarioMapper.toResponse(usuarioRepository.save(usuario));
+  }
+
+  @Transactional
+  public void redefinirSenhaPorToken(String token, String novaSenha) {
+    TokenService.DadosTokenRecuperacao dados;
+    try {
+      dados = tokenService.validarTokenRecuperacao(token);
+    } catch (Exception e) {
+      throw new RegraNegocioException("Token de recuperação inválido ou expirado");
+    }
+
+    Usuario usuario =
+        usuarioRepository
+            .findById(dados.usuarioId())
+            .orElseThrow(() -> new RegraNegocioException("Token de recuperação inválido ou expirado"));
+
+    if (Boolean.FALSE.equals(usuario.getAtivo())) {
+      throw new RegraNegocioException("Token de recuperação inválido ou expirado");
+    }
+
+    String fingerprintAtual = tokenService.calcularFingerprintSenha(usuario.getSenha());
+    if (!MessageDigest.isEqual(
+        dados.pwdFingerprint().getBytes(StandardCharsets.UTF_8),
+        fingerprintAtual.getBytes(StandardCharsets.UTF_8))) {
+      throw new RegraNegocioException("Este token de recuperação já foi utilizado ou está expirado");
+    }
+
+    usuario.setSenha(passwordEncoder.encode(novaSenha));
+    usuarioRepository.save(usuario);
   }
 
   @Transactional

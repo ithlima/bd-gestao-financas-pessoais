@@ -203,20 +203,30 @@ class TratamentoDeErrosApiTest {
   }
 
   @Test
-  @DisplayName("E-mail duplicado: 409")
-  void emailDuplicadoRetorna409() throws Exception {
+  @DisplayName("E-mail duplicado no cadastro: 400 neutro sem enumerar conta existente")
+  void emailDuplicadoRetornaRespostaNeutraSemEnumerarConta() throws Exception {
     String corpo =
         """
         {"nome":"Outra","email":"ana@teste.com","senha":"segredo123"}
         """;
 
-    mockMvc
-        .perform(post(USUARIOS).contentType(MediaType.APPLICATION_JSON).content(corpo))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.status").value(409))
-        .andExpect(jsonPath("$.erro").value("Registro duplicado"))
-        .andExpect(jsonPath("$.mensagem").value(
-            "Já existe um usuário com o e-mail ana@teste.com"));
+    String resposta =
+        mockMvc
+            .perform(post(USUARIOS).contentType(MediaType.APPLICATION_JSON).content(corpo))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.erro").value("Não foi possível concluir o cadastro"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    String minuscula = resposta.toLowerCase(java.util.Locale.ROOT);
+    org.junit.jupiter.api.Assertions.assertFalse(
+        minuscula.contains("já existe")
+            || minuscula.contains("já está em uso")
+            || minuscula.contains("duplicado")
+            || minuscula.contains("ana@teste.com"),
+        "A resposta não pode confirmar existência de conta nem ecoar o e-mail: " + resposta);
   }
 
   @Test

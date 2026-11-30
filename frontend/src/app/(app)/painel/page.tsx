@@ -36,6 +36,7 @@ export default function PainelPage() {
     ...(resumo.data?.contasAReceber.aVencerProximosDias ?? []),
   ].sort((a, b) => a.dataVencimento.localeCompare(b.dataVencimento));
   const ultimas = [...(movimentacoes.data ?? [])]
+    .filter((m) => !m.agendada)
     .sort((a, b) => b.data.localeCompare(a.data) || b.idMovimentacao - a.idMovimentacao)
     .slice(0, 6);
 

@@ -1,2 +1,3 @@
-ALTER TABLE movimentacao ADD COLUMN is_transferencia BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE movimentacao MODIFY COLUMN categoria_id BIGINT;
+ALTER TABLE movimentacao ADD COLUMN IF NOT EXISTS is_transferencia BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE movimentacao ADD COLUMN IF NOT EXISTS transferencia_par_id BIGINT NULL;
+ALTER TABLE movimentacao MODIFY COLUMN categoria_id BIGINT NULL;

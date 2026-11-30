@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 
 interface FieldProps {
   label: string;
+  labelAction?: React.ReactNode;
   htmlFor?: string;
   error?: string;
   hint?: React.ReactNode;
@@ -10,12 +11,15 @@ interface FieldProps {
   children: React.ReactNode;
 }
 
-export function Field({ label, htmlFor, error, hint, className, children }: FieldProps) {
+export function Field({ label, labelAction, htmlFor, error, hint, className, children }: FieldProps) {
   return (
     <div className={cn("grid content-start gap-1.5", className)}>
-      <Label htmlFor={htmlFor} className="text-[13px] font-medium text-foreground/80">
-        {label}
-      </Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={htmlFor} className="text-[13px] font-medium text-foreground/80">
+          {label}
+        </Label>
+        {labelAction}
+      </div>
       {children}
       {error ? (
         <p className="text-xs text-destructive">{error}</p>

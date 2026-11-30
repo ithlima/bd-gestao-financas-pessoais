@@ -18,6 +18,8 @@ interface DatePickerProps {
   className?: string;
   invalid?: boolean;
   id?: string;
+  minDate?: Date;
+  maxDate?: Date;
 }
 
 export function DatePicker({
@@ -28,9 +30,15 @@ export function DatePicker({
   className,
   invalid,
   id,
+  minDate,
+  maxDate,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const selected = value ? parseISO(value) : undefined;
+  const disabledDays = [
+    ...(minDate ? [{ before: minDate }] : []),
+    ...(maxDate ? [{ after: maxDate }] : []),
+  ];
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -69,7 +77,8 @@ export function DatePicker({
           mode="single"
           locale={ptBR}
           selected={selected}
-          defaultMonth={selected}
+          defaultMonth={selected ?? minDate ?? maxDate}
+          disabled={disabledDays.length > 0 ? disabledDays : undefined}
           captionLayout="dropdown"
           onSelect={(date) => {
             if (date) onChange(toIsoDate(date));

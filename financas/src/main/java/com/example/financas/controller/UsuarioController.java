@@ -59,10 +59,11 @@ public class UsuarioController {
       summary = "Cadastra um usuário",
       description =
           """
-          Cria um novo usuário. O e-mail deve ser único.
+          Cria um novo usuário no sistema.
 
           **Erros:** 400 se um campo for inválido (inclusive e-mail com formato inválido ou
-          senha com menos de 6 caracteres); 409 se o e-mail já estiver cadastrado.
+          senha com menos de 6 caracteres) ou se o cadastro não puder ser concluído com os
+          dados informados (sem expor se o e-mail já possui conta ativa).
           """)
   @PostMapping
   public ResponseEntity<UsuarioResponse> criar(@Valid @RequestBody UsuarioRequest request) {
@@ -74,10 +75,10 @@ public class UsuarioController {
       summary = "Atualiza um usuário",
       description =
           """
-          Altera os dados do usuário. Se o e-mail for alterado, ele também precisa ser único.
+          Altera os dados do usuário autenticado.
 
-          **Erros:** 400 para campo inválido; 404 se o id não existir; 409 se o novo e-mail já
-          pertencer a outro usuário.
+          **Erros:** 400 para campo inválido ou dados não aceitos na atualização; 404 se o id
+          não existir.
           """)
   @PutMapping("/{id}")
   public UsuarioResponse atualizar(

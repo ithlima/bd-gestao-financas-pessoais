@@ -45,7 +45,16 @@ export default function EntrarPage() {
         <Field label="E-mail" htmlFor="email" error={errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" placeholder="voce@exemplo.com" aria-invalid={!!errors.email} {...register("email")} />
         </Field>
-        <Field label="Senha" htmlFor="senha" error={errors.senha?.message}>
+        <Field
+          label="Senha"
+          htmlFor="senha"
+          error={errors.senha?.message}
+          labelAction={
+            <Link href="/recuperar-acesso" className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+              Esqueci minha senha
+            </Link>
+          }
+        >
           <Input id="senha" type="password" autoComplete="current-password" aria-invalid={!!errors.senha} {...register("senha")} />
         </Field>
         <Button type="submit" size="lg" className="mt-2 w-full" disabled={isSubmitting}>
@@ -54,12 +63,19 @@ export default function EntrarPage() {
         </Button>
       </form>
 
-      <p className="mt-8 text-center text-sm text-muted-foreground">
-        Ainda não tem conta?{" "}
-        <Link href="/cadastro" className="font-medium text-foreground underline-offset-4 hover:underline">
-          Criar cadastro
-        </Link>
-      </p>
+      <div className="mt-8 grid gap-2 text-center text-sm text-muted-foreground">
+        <p>
+          <Link href="/recuperar-acesso?aba=email" className="font-medium text-foreground/80 underline-offset-4 hover:text-foreground hover:underline">
+            Esqueceu seu e-mail cadastrado?
+          </Link>
+        </p>
+        <p>
+          Ainda não tem conta?{" "}
+          <Link href="/cadastro" className="font-medium text-foreground underline-offset-4 hover:underline">
+            Criar cadastro
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

@@ -208,6 +208,17 @@ public class GlobalExceptionHandler {
         List.of());
   }
 
+  @ExceptionHandler(CadastroNaoConcluidoException.class)
+  public ResponseEntity<ErroResponse> tratarCadastroNaoConcluido(
+      CadastroNaoConcluidoException ex, HttpServletRequest request) {
+    return erro(
+        HttpStatus.BAD_REQUEST,
+        "Não foi possível concluir o cadastro",
+        ex.getMessage(),
+        request,
+        List.of());
+  }
+
   @ExceptionHandler(RecursoDuplicadoException.class)
   public ResponseEntity<ErroResponse> tratarDuplicado(
       RecursoDuplicadoException ex, HttpServletRequest request) {
@@ -225,6 +236,18 @@ public class GlobalExceptionHandler {
       DataIntegrityViolationException ex, HttpServletRequest request) {
 
     String nomeDaConstraint = extrairNomeDaConstraint(ex);
+    if (request.getRequestURI() != null
+        && request.getRequestURI().startsWith("/api/v1/usuarios")
+        && ("restricao de unicidade".equals(nomeDaConstraint)
+            || nomeDaConstraint.toLowerCase(java.util.Locale.ROOT).contains("email"))) {
+      return erro(
+          HttpStatus.BAD_REQUEST,
+          "Não foi possível concluir o cadastro",
+          "Não foi possível processar os dados informados. Verifique os campos ou utilize a recuperação de acesso caso já possua conta.",
+          request,
+          List.of());
+    }
+
     String mensagem = traduzirConstraint(nomeDaConstraint);
 
     return erro(HttpStatus.CONFLICT, "Conflito de integridade", mensagem, request,

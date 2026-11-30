@@ -13,6 +13,7 @@ import { Money } from "@/components/money";
 import { MovimentacoesTable } from "@/components/movimentacoes";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
+import { resumirMovimentacoesRealizadas } from "@/lib/domain-rules";
 import { useMovimentacoes } from "@/lib/queries";
 import { plural } from "@/lib/format";
 import type { TipoMovimentacao } from "@/lib/types";
@@ -35,8 +36,7 @@ export default function MovimentacoesPage() {
     tipo: tipo === "TODOS" ? undefined : tipo,
   });
 
-  const entradas = movimentacoes.filter((m) => m.tipo === "RECEITA");
-  const saidas = movimentacoes.filter((m) => m.tipo === "DESPESA");
+  const resumo = resumirMovimentacoesRealizadas(movimentacoes);
 
   return (
     <div className="grid gap-8">
@@ -58,18 +58,27 @@ export default function MovimentacoesPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Lançamentos" value={movimentacoes.length} loading={isLoading} hint="No filtro atual" />
         <StatCard
-          label="Entradas"
-          value={<Money value={entradas.reduce((t, m) => t + m.valor, 0)} />}
+          label="Lançamentos realizados"
+          value={resumo.quantidadeRealizadas}
           loading={isLoading}
-          hint={plural(entradas.length, "lançamento", "lançamentos")}
+          hint={
+            resumo.quantidadeAgendadas > 0
+              ? `${plural(resumo.quantidadeAgendadas, "agendamento futuro", "agendamentos futuros")} no filtro`
+              : "No filtro atual"
+          }
         />
         <StatCard
-          label="Saídas"
-          value={<Money value={saidas.reduce((t, m) => t + m.valor, 0)} />}
+          label="Entradas realizadas"
+          value={<Money value={resumo.totalEntradasRealizadas} />}
           loading={isLoading}
-          hint={plural(saidas.length, "lançamento", "lançamentos")}
+          hint={plural(resumo.entradasRealizadas.length, "lançamento", "lançamentos")}
+        />
+        <StatCard
+          label="Saídas realizadas"
+          value={<Money value={resumo.totalSaidasRealizadas} />}
+          loading={isLoading}
+          hint={plural(resumo.saidasRealizadas.length, "lançamento", "lançamentos")}
         />
       </div>
 

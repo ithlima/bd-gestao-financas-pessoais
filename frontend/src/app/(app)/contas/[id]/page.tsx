@@ -13,6 +13,7 @@ import { TransferenciaDialog } from "@/components/forms/transferencia-dialog";
 import { Money } from "@/components/money";
 import { MovimentacoesTable } from "@/components/movimentacoes";
 import { StatCard } from "@/components/stat-card";
+import { resumirMovimentacoesRealizadas } from "@/lib/domain-rules";
 import { labelTipoConta, plural } from "@/lib/format";
 import { useConta, useExtrato } from "@/lib/queries";
 
@@ -25,8 +26,9 @@ export default function ExtratoPage() {
   const [transferindo, setTransferindo] = useState(false);
 
   const movimentacoes = extrato.data ?? [];
-  const entradas = movimentacoes.filter((m) => m.tipo === "RECEITA").reduce((t, m) => t + m.valor, 0);
-  const saidas = movimentacoes.filter((m) => m.tipo === "DESPESA").reduce((t, m) => t + m.valor, 0);
+  const resumo = resumirMovimentacoesRealizadas(movimentacoes);
+  const entradas = resumo.totalEntradasRealizadas;
+  const saidas = resumo.totalSaidasRealizadas;
 
   if (conta.error) {
     return <ErrorState error={conta.error} onRetry={conta.refetch} />;
@@ -67,16 +69,16 @@ export default function ExtratoPage() {
         <StatCard label="Saldo atual" loading={conta.isLoading} value={<Money value={conta.data?.saldoAtual} />} />
         <StatCard label="Saldo inicial" loading={conta.isLoading} value={<Money value={conta.data?.saldoInicial} />} />
         <StatCard
-          label="Entradas"
+          label="Entradas realizadas"
           loading={extrato.isLoading}
           value={<Money value={entradas} />}
-          hint={plural(movimentacoes.filter((m) => m.tipo === "RECEITA").length, "lançamento", "lançamentos")}
+          hint={plural(resumo.entradasRealizadas.length, "lançamento", "lançamentos")}
         />
         <StatCard
-          label="Saídas"
+          label="Saídas realizadas"
           loading={extrato.isLoading}
           value={<Money value={saidas} />}
-          hint={plural(movimentacoes.filter((m) => m.tipo === "DESPESA").length, "lançamento", "lançamentos")}
+          hint={plural(resumo.saidasRealizadas.length, "lançamento", "lançamentos")}
         />
       </div>
 

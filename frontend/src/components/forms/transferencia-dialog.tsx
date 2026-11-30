@@ -3,7 +3,8 @@
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowDown } from "lucide-react";
+import { addDays, parseISO } from "date-fns";
+import { AlertTriangle, ArrowDown, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,12 +15,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { DatePicker } from "@/components/date-picker";
 import { Field } from "@/components/field";
 import { MoneyInput } from "@/components/money-input";
 import { Spinner } from "@/components/spinner";
 import { ContaSelect } from "@/components/forms/selects";
-import { today } from "@/lib/format";
+import { validarTransferenciaData } from "@/lib/domain-rules";
+import { toIsoDate, today } from "@/lib/format";
 import { useContas, useTransferir } from "@/lib/queries";
 
 const schema = z
@@ -27,12 +30,29 @@ const schema = z
     contaOrigemId: z.number({ message: "A conta de origem é obrigatória" }),
     contaDestinoId: z.number({ message: "A conta de destino é obrigatória" }),
     valor: z.number({ message: "O valor é obrigatório" }).positive("O valor deve ser maior que zero"),
+    agendado: z.boolean(),
     data: z.string().min(1, "A data da transferência é obrigatória"),
+    confirmarRetroativa: z.boolean(),
     descricao: z.string().max(200, "A descrição deve ter no máximo 200 caracteres").optional(),
   })
   .refine((data) => data.contaOrigemId !== data.contaDestinoId, {
     message: "A conta de destino deve ser diferente da origem",
     path: ["contaDestinoId"],
+  })
+  .superRefine((data, ctx) => {
+    const validacao = validarTransferenciaData({
+      data: data.data,
+      agendado: data.agendado,
+      confirmarRetroativa: data.confirmarRetroativa,
+      hoje: today(),
+    });
+    if (!validacao.ok && validacao.mensagem) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: validacao.mensagem,
+        path: [validacao.campo ?? "data"],
+      });
+    }
   });
 
 type FormData = z.infer<typeof schema>;
@@ -62,17 +82,32 @@ export function TransferenciaDialog({ open, onOpenChange, contaOrigemInicial }: 
 function TransferenciaForm({ contaOrigemInicial, onDone }: { contaOrigemInicial?: number; onDone: () => void }) {
   const transferir = useTransferir();
   const { data: contas = [] } = useContas();
+  const hoje = today();
+  const amanhaDate = addDays(parseISO(hoje), 1);
+  const amanhaIso = toIsoDate(amanhaDate);
+  const hojeDate = parseISO(hoje);
+
   const {
     register,
     control,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { contaOrigemId: contaOrigemInicial, data: today(), descricao: "" },
+    defaultValues: {
+      contaOrigemId: contaOrigemInicial,
+      agendado: false,
+      data: hoje,
+      confirmarRetroativa: false,
+      descricao: "",
+    },
   });
   const origem = useWatch({ control, name: "contaOrigemId" });
+  const agendado = useWatch({ control, name: "agendado" });
+  const dataSelecionada = useWatch({ control, name: "data" });
+  const ehRetroativa = !agendado && !!dataSelecionada && dataSelecionada < hoje;
 
   const onSubmit = handleSubmit((data) => {
     const descricao = data.descricao?.trim() || undefined;
@@ -83,7 +118,17 @@ function TransferenciaForm({ contaOrigemInicial, onDone }: { contaOrigemInicial?
       setError("descricao", { message: `Com estas contas, a descrição deve ter no máximo ${limite} caracteres` });
       return;
     }
-    transferir.mutate({ ...data, descricao }, { onSuccess: onDone });
+    transferir.mutate(
+      {
+        contaOrigemId: data.contaOrigemId,
+        contaDestinoId: data.contaDestinoId,
+        valor: data.valor,
+        data: data.data,
+        descricao,
+        agendado: data.agendado,
+      },
+      { onSuccess: onDone },
+    );
   });
 
   return (
@@ -120,6 +165,40 @@ function TransferenciaForm({ contaOrigemInicial, onDone }: { contaOrigemInicial?
           />
         </Field>
       </div>
+
+      <Controller
+        control={control}
+        name="agendado"
+        render={({ field }) => (
+          <label
+            htmlFor="transf-agendar"
+            className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-sm"
+          >
+            <div className="min-w-0">
+              <p className="font-medium">Agendar para data futura</p>
+              <p className="text-xs text-muted-foreground">
+                {field.value
+                  ? "A transferência ficará agendada e não alterará o saldo das contas até a data programada."
+                  : "Executa imediatamente (data atual ou retroativa confirmada)."}
+              </p>
+            </div>
+            <Switch
+              id="transf-agendar"
+              checked={field.value}
+              onCheckedChange={(checked) => {
+                field.onChange(checked);
+                setValue("confirmarRetroativa", false, { shouldValidate: false });
+                if (checked && (!dataSelecionada || dataSelecionada <= hoje)) {
+                  setValue("data", amanhaIso, { shouldValidate: true });
+                } else if (!checked && dataSelecionada && dataSelecionada > hoje) {
+                  setValue("data", hoje, { shouldValidate: true });
+                }
+              }}
+            />
+          </label>
+        )}
+      />
+
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Valor" htmlFor="transf-valor" error={errors.valor?.message}>
           <Controller
@@ -130,16 +209,63 @@ function TransferenciaForm({ contaOrigemInicial, onDone }: { contaOrigemInicial?
             )}
           />
         </Field>
-        <Field label="Data" htmlFor="transf-data" error={errors.data?.message}>
+        <Field
+          label={agendado ? "Data do agendamento" : "Data"}
+          htmlFor="transf-data"
+          error={errors.data?.message}
+          hint={!agendado ? "Para datas futuras, ative 'Agendar para data futura'" : undefined}
+        >
           <Controller
             control={control}
             name="data"
             render={({ field }) => (
-              <DatePicker id="transf-data" value={field.value || undefined} onChange={(v) => field.onChange(v ?? "")} invalid={!!errors.data} />
+              <DatePicker
+                id="transf-data"
+                value={field.value || undefined}
+                onChange={(v) => {
+                  field.onChange(v ?? "");
+                  setValue("confirmarRetroativa", false, { shouldValidate: false });
+                }}
+                invalid={!!errors.data}
+                minDate={agendado ? amanhaDate : undefined}
+                maxDate={!agendado ? hojeDate : undefined}
+              />
             )}
           />
         </Field>
       </div>
+
+      {agendado && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-alerta/25 bg-alerta-soft px-3.5 py-2.5 text-xs text-alerta">
+          <CalendarClock className="mt-0.5 size-4 shrink-0" />
+          <p>Transferência agendada: os saldos atuais das contas permanecem intactos até a data programada.</p>
+        </div>
+      )}
+
+      {ehRetroativa && (
+        <div className="grid gap-2 rounded-xl border border-alerta/30 bg-alerta-soft p-3 text-xs">
+          <div className="flex items-start gap-2 text-alerta">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <p>
+              Você selecionou uma <strong>data retroativa</strong>. Esta transferência será contabilizada imediatamente nos saldos com a data informada.
+            </p>
+          </div>
+          <Controller
+            control={control}
+            name="confirmarRetroativa"
+            render={({ field }) => (
+              <label htmlFor="transf-confirmar-retroativa" className="flex cursor-pointer items-center justify-between gap-2 rounded-lg bg-card/80 px-2.5 py-2 text-foreground">
+                <span className="font-medium">Confirmo o lançamento com data retroativa</span>
+                <Switch id="transf-confirmar-retroativa" checked={field.value} onCheckedChange={field.onChange} />
+              </label>
+            )}
+          />
+          {errors.confirmarRetroativa?.message && (
+            <p className="text-xs text-destructive">{errors.confirmarRetroativa.message}</p>
+          )}
+        </div>
+      )}
+
       <Field label="Descrição" htmlFor="transf-descricao" error={errors.descricao?.message}>
         <Input id="transf-descricao" placeholder="Opcional" {...register("descricao")} />
       </Field>
@@ -149,7 +275,7 @@ function TransferenciaForm({ contaOrigemInicial, onDone }: { contaOrigemInicial?
         </Button>
         <Button type="submit" disabled={transferir.isPending}>
           {transferir.isPending && <Spinner className="size-4 text-current" />}
-          Transferir
+          {agendado ? "Agendar transferência" : "Transferir"}
         </Button>
       </DialogFooter>
     </form>

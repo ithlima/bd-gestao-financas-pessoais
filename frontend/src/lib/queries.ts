@@ -10,11 +10,14 @@ import type {
   Conta,
   ContaRequest,
   Dre,
+  EsqueciSenhaRequest,
   LiquidacaoRequest,
+  MensagemAuthResponse,
   ModoDre,
   Movimentacao,
   MovimentacaoRequest,
   PosicaoTitulos,
+  RedefinirSenhaRequest,
   ResumoFinanceiro,
   SituacaoTitulo,
   TipoMovimentacao,
@@ -228,11 +231,22 @@ export function useRegistrarMovimentacao() {
 }
 
 export function useTransferir() {
-  return useFinanceMutation(
-    (data: TransferenciaRequest) =>
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: TransferenciaRequest) =>
       request<TransferenciaResponse>("/movimentacoes/transferir", { method: "POST", body: data }),
-    "Transferência realizada",
-  );
+    onSuccess: async (resultado) => {
+      await queryClient.invalidateQueries();
+      if (resultado.agendada) {
+        toast.success("Transferência agendada", {
+          description: "Os saldos não serão alterados até a data programada.",
+        });
+      } else {
+        toast.success("Transferência realizada");
+      }
+    },
+    onError: notifyError,
+  });
 }
 
 export function useEstornar() {
@@ -301,6 +315,22 @@ export function useCadastrarUsuario() {
   return useMutation({
     mutationFn: (data: UsuarioRequest) =>
       request<Usuario>("/usuarios", { method: "POST", body: data }),
+    onError: notifyError,
+  });
+}
+
+export function useSolicitarRecuperacaoSenha() {
+  return useMutation({
+    mutationFn: (data: EsqueciSenhaRequest) =>
+      request<MensagemAuthResponse>("/auth/esqueci-senha", { method: "POST", body: data }),
+    onError: notifyError,
+  });
+}
+
+export function useRedefinirSenha() {
+  return useMutation({
+    mutationFn: (data: RedefinirSenhaRequest) =>
+      request<MensagemAuthResponse>("/auth/redefinir-senha", { method: "POST", body: data }),
     onError: notifyError,
   });
 }

@@ -79,6 +79,8 @@ class DocumentacaoOpenApiTest {
           "/api/v1/movimentacoes/{id}/estornar",
           "/api/v1/movimentacoes/transferir",
           "/api/v1/auth/login",
+          "/api/v1/auth/esqueci-senha",
+          "/api/v1/auth/redefinir-senha",
           "/api/v1/dre",
           "/api/v1/resumo-financeiro",
           "/api/v1/contas-a-pagar",

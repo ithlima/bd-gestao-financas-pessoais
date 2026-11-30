@@ -23,7 +23,7 @@ A aplicação abre em `http://localhost:5173`, origem já liberada no CORS da AP
 
 | Tela | Endpoints |
 |---|---|
-| Entrar / Cadastro | `POST /auth/login`, `POST /usuarios`, `GET /usuarios/me` |
+| Entrar / Cadastro / Recuperar acesso | `POST /auth/login`, `POST /auth/esqueci-senha`, `POST /auth/redefinir-senha`, `POST /usuarios`, `GET /usuarios/me` |
 | Painel | `GET /resumo-financeiro`, `GET /contas`, `GET /titulos/vencidos`, `GET /movimentacoes` |
 | Contas | `GET/POST/PUT/DELETE /contas`, `POST /movimentacoes/transferir` |
 | Extrato | `GET /contas/{id}`, `GET /contas/{id}/extrato`, `POST /movimentacoes`, `POST /movimentacoes/{id}/estornar` |

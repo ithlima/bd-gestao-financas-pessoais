@@ -6,7 +6,8 @@
     "dev": "next dev -p 5173",
     "build": "next build",
     "start": "next start -p 5173",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --test src/lib/__tests__/sdd-qa.test.mts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

@@ -80,14 +80,15 @@ TÍTULO (Previsão / Compromisso)  ──[pagar / receber]──>  MOVIMENTAÇÃ
 
 ### Autenticação e Isolamento Multiusuário
 - **Stateless JWT**: `POST /api/v1/auth/login` autentica via e-mail/senha (BCrypt) e retorna um token Bearer assinado (`TokenService`).
-- **Rotas públicas**: `POST /api/v1/auth/login`, `POST /api/v1/usuarios`, `/v3/api-docs/**` e `/swagger-ui/**`. Todas as demais rotas exigem token válido de usuário ativo (`SecurityFilter`).
+- **Rotas públicas**: `POST /api/v1/auth/login`, `POST /api/v1/auth/esqueci-senha`, `POST /api/v1/auth/redefinir-senha`, `POST /api/v1/usuarios`, `/v3/api-docs/**` e `/swagger-ui/**`. Todas as demais rotas exigem token válido de usuário ativo (`SecurityFilter`), recusando tokens de recuperação (`purpose = PASSWORD_RESET`) como sessão.
+- **Anti-Enumeração de Usuários**: `POST /api/v1/usuarios` e `POST /api/v1/auth/esqueci-senha` respondem de forma neutra sem confirmar existência de e-mails cadastrados.
 - **Isolamento**: `SecurityUtils` valida a posse dos recursos em todas as operações de leitura, alteração, movimentação, transferência e estorno. `GET /api/v1/usuarios` retorna apenas o próprio usuário autenticado.
 - **Erros padronizados**: `GlobalExceptionHandler` e `SecurityConfig` retornam `ErroResponse` JSON para validações (`400`), autenticação (`401`), regras de negócio (`422`), conflitos (`409`), mídia não suportada (`415`) e recursos inexistentes (`404`), sem expor detalhes internos.
 
 ### Regras Financeiras Principais
 - **Quitação parcial e total**: um título `PENDENTE` aceita múltiplas movimentações até `Σ movimentações ≤ valorPrevisto`; ao atingir o valor previsto, passa para `PAGO` com `dataPagamento` preenchida. Alterações e liquidações usam lock pessimista (`findByIdWithLock`).
 - **Situação `VENCIDO` derivada**: nunca é gravada no banco; é calculada em leitura quando `situacao == PENDENTE` e `dataVencimento < hoje`. Títulos `CANCELADO` têm `valorEmAberto = 0`.
-- **Transferência e Estorno pareado**: `POST /api/v1/movimentacoes/transferir` cria saída na conta de origem e entrada na conta de destino vinculadas por `transferenciaParId` (sem afetar a DRE). `POST /api/v1/movimentacoes/{id}/estornar` remove ambas as pernas atomicamente no caso de transferência, ou reabre o título vinculado se aplicável.
+- **Transferência, Agendamento e Estorno pareado**: `POST /api/v1/movimentacoes/transferir` cria saída na conta de origem e entrada na conta de destino vinculadas por `transferenciaParId` (sem afetar a DRE). Quando marcada como agendamento (`agendado = true`), exige data futura estrita e não impacta o saldo atual realizado (`m.data <= hoje`) até a data programada. `POST /api/v1/movimentacoes/{id}/estornar` remove ambas as pernas atomicamente no caso de transferência (inclusive agendamentos), ou reabre o título vinculado se aplicável.
 - **DRE (`GET /api/v1/dre`)**: apurada dinamicamente sem tabela própria, suportando os modos `previsto`, `realizado` e `comparativo` (padrão).
 
 ---
@@ -96,7 +97,7 @@ TÍTULO (Previsão / Compromisso)  ──[pagar / receber]──>  MOVIMENTAÇÃ
 
 | Recurso | Rotas |
 |---|---|
-| **Auth** | `POST /auth/login` |
+| **Auth** | `POST /auth/login`, `POST /auth/esqueci-senha`, `POST /auth/redefinir-senha` |
 | **Usuários** | `GET /usuarios`, `GET /usuarios/me`, `GET /usuarios/{id}`, `POST /usuarios`, `PUT /usuarios/{id}`, `DELETE /usuarios/{id}` |
 | **Contas** | `GET /contas`, `GET /contas/{id}`, `GET /contas/{id}/extrato`, `POST /contas`, `PUT /contas/{id}`, `DELETE /contas/{id}` |
 | **Categorias** | `GET /categorias`, `GET /categorias/{id}`, `POST /categorias`, `PUT /categorias/{id}`, `DELETE /categorias/{id}` |
@@ -121,9 +122,13 @@ TÍTULO (Previsão / Compromisso)  ──[pagar / receber]──>  MOVIMENTAÇÃ
    npm install
    npm run dev
    ```
-5. **Testes:** execute a suíte completa (usa o banco `financas_test`):
+5. **Testes, SDD e Agent Harness:** execute o pipeline completo (validação de specs SDD em `specs/`, suíte integrada do backend em `financas_test`, typecheck/lint/testes e build do frontend):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\harness.ps1
+   ```
+   Ou apenas a suíte do backend:
    ```bash
    cd financas
    .\mvnw.cmd test          # Linux/macOS: ./mvnw test
    ```
-   A suíte conta com **86 testes** cobrindo isolamento multiusuário, segurança JWT, tratamento de erros, contrato OpenAPI e regras financeiras.
+   Consulte [`AGENTS.md`](AGENTS.md), [`specs/README.md`](specs/README.md) e [`specs/qa-report.md`](specs/qa-report.md) para os guardrails e rastreabilidade de QA.

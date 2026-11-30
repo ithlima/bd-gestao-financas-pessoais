@@ -21,6 +21,19 @@ export interface LoginResponse {
   token: string;
 }
 
+export interface EsqueciSenhaRequest {
+  email: string;
+}
+
+export interface RedefinirSenhaRequest {
+  token: string;
+  novaSenha: string;
+}
+
+export interface MensagemAuthResponse {
+  mensagem: string;
+}
+
 export interface Usuario {
   idUsuario: number;
   nome: string;
@@ -113,6 +126,7 @@ export interface Movimentacao {
   categoriaNome: string | null;
   tituloId: number | null;
   usuarioId: number;
+  agendada?: boolean;
 }
 
 export interface MovimentacaoRequest {
@@ -131,6 +145,7 @@ export interface TransferenciaRequest {
   valor: number;
   data: string;
   descricao?: string;
+  agendado?: boolean;
 }
 
 export interface TransferenciaResponse {
@@ -141,6 +156,7 @@ export interface TransferenciaResponse {
   valor: number;
   data: string;
   descricao: string;
+  agendada?: boolean;
 }
 
 export interface TituloEmAberto {

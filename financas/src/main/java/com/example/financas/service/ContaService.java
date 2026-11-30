@@ -134,7 +134,8 @@ public class ContaService {
   private Map<Long, BigDecimal> calcularSaldos(Long usuarioId) {
     Map<Long, BigDecimal> saldos = new HashMap<>();
 
-    for (Object[] linha : movimentacaoRepository.calcularSaldoPorConta(usuarioId)) {
+    for (Object[] linha :
+        movimentacaoRepository.calcularSaldoPorConta(usuarioId, java.time.LocalDate.now())) {
       Long idConta = ((Number) linha[0]).longValue();
       BigDecimal saldo = (BigDecimal) linha[1];
       saldos.put(idConta, saldo);

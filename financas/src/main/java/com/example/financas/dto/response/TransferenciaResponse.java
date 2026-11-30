@@ -10,4 +10,5 @@ public record TransferenciaResponse(
     Long contaDestinoId,
     BigDecimal valor,
     LocalDate data,
-    String descricao) {}
+    String descricao,
+    Boolean agendada) {}

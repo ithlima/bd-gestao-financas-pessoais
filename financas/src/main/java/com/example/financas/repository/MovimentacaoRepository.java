@@ -75,11 +75,14 @@ public interface MovimentacaoRepository extends JpaRepository<Movimentacao, Long
                    + COALESCE(SUM(CASE WHEN m.tipo = 'RECEITA'
                                        THEN m.valor ELSE -m.valor END), 0) AS saldo_atual
             FROM conta c
-            LEFT JOIN movimentacao m ON m.conta_id = c.id_conta
+            LEFT JOIN movimentacao m
+              ON m.conta_id = c.id_conta
+             AND m.data <= :dataReferencia
            WHERE c.usuario_id = :usuarioId
            GROUP BY c.id_conta, c.saldo_inicial
            ORDER BY c.id_conta
           """,
       nativeQuery = true)
-  List<Object[]> calcularSaldoPorConta(@Param("usuarioId") Long usuarioId);
+  List<Object[]> calcularSaldoPorConta(
+      @Param("usuarioId") Long usuarioId, @Param("dataReferencia") LocalDate dataReferencia);
 }

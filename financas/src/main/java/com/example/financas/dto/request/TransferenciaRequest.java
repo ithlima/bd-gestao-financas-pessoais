@@ -13,4 +13,15 @@ public record TransferenciaRequest(
         @Positive(message = "O valor deve ser maior que zero")
         BigDecimal valor,
     @NotNull(message = "A data da transferência é obrigatória") LocalDate data,
-    @Size(max = 200, message = "A descrição deve ter no máximo 200 caracteres") String descricao) {}
+    @Size(max = 200, message = "A descrição deve ter no máximo 200 caracteres") String descricao,
+    Boolean agendado) {
+
+  public TransferenciaRequest(
+      Long contaOrigemId,
+      Long contaDestinoId,
+      BigDecimal valor,
+      LocalDate data,
+      String descricao) {
+    this(contaOrigemId, contaDestinoId, valor, data, descricao, null);
+  }
+}
