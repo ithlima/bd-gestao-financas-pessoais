@@ -62,7 +62,6 @@ public interface TituloRepository extends JpaRepository<Titulo, Long> {
       @Param("inicio") LocalDate inicio,
       @Param("fim") LocalDate fim);
 
-  @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-  @Query("SELECT t FROM Titulo t WHERE t.idTitulo = :id")
+  @Query(value = "SELECT * FROM titulo WHERE id_titulo = :id FOR UPDATE", nativeQuery = true)
   java.util.Optional<Titulo> findByIdWithLock(@Param("id") Long id);
 }

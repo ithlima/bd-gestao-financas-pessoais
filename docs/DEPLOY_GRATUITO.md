@@ -10,7 +10,7 @@ Este guia descreve como publicar o sistema **Gerenciador de Finanças Pessoais**
 |---|---|---|---|
 | **Frontend (Next.js 16)** | **Vercel** | 100 GB banda/mês, HTTPS automático | Suporte nativo ao Next.js e proxy `/api/v1/*` via `API_URL` |
 | **Backend (Java 21 / Spring Boot)** | **Render** (`render.yaml`) | 750 horas/mês, 512 MB RAM | Build direto via `financas/Dockerfile` e healthcheck em `/api/v1/health` |
-| **Banco de Dados (MySQL / MariaDB)** | **Aiven Free MySQL** (ou **TiDB Cloud Serverless**) | Aiven: 1 GB / TiDB: 5 GB | Compatível com `mariadb-java-client` e preserva o schema de 5 tabelas |
+| **Banco de Dados (MySQL / MariaDB)** | **TiDB Cloud Starter** | 5 GB armazenamento, 50M RUs/mês | Gratuito sem cartão de crédito, compatível com `mariadb-java-client` e preserva as 5 tabelas |
 | **E-mail Transacional** | **Brevo API HTTP** (ou **Resend** / **Gmail SMTP**) | Brevo: 300 e-mails/dia | Funciona via HTTPS (porta 443), evitando bloqueios de porta SMTP em nuvens gratuitas, e aceita remetente Gmail/Outlook verificado sem exigir domínio próprio |
 
 > **Nota sobre o plano gratuito do Render:** após ~15 minutos sem acessos, o serviço entra em repouso (*sleep*) e a primeira requisição leva cerca de 30 a 50 segundos para acordar (*cold start*). Como os códigos de recuperação ficam em memória (preservando as 5 tabelas do banco), um reinício do container invalida códigos pendentes — basta solicitar um novo código.
@@ -42,23 +42,13 @@ Se quiser testar envio real de e-mail direto da sua máquina antes de subir para
 
 ---
 
-## Passo 2 — Criar o Banco de Dados Gratuito na Nuvem
+## Passo 2 — Criar o Banco de Dados Gratuito na Nuvem (TiDB Cloud Starter)
 
-### Opção A: Aiven Free MySQL (1 GB gratuito)
-1. Crie uma conta em **aiven.io** e crie um serviço **MySQL** no plano **Free**.
-2. Copie os dados de conexão (`Host`, `Port`, `Database`, `User`, `Password`).
-3. Monte a URL JDBC para o driver MariaDB usando SSL:
+1. Crie uma conta gratuita em **tidbcloud.com** (sem cartão de crédito) e crie um cluster no plano **Starter** (`$0/month`).
+2. Clique em **Connect**, gere uma senha (**Generate Password**) e anote `Host`, `Port` (`4000`), `User` e `Password`.
+3. Monte a URL JDBC usando SSL e criação automática do schema:
    ```text
-   jdbc:mariadb://<HOST>:<PORTA>/<DATABASE>?sslMode=trust
-   ```
-   *(Substitua `<DATABASE>` pelo nome do banco criado no painel, normalmente `defaultdb`, ou crie o banco `financas`.)*
-
-### Opção B: TiDB Cloud Serverless (5 GB gratuitos)
-1. Crie um cluster **Serverless** gratuito em **tidbcloud.com** e defina a senha do usuário.
-2. Crie o banco `financas` no SQL Editor (`CREATE DATABASE IF NOT EXISTS financas CHARACTER SET utf8mb4;`).
-3. Monte a URL JDBC:
-   ```text
-   jdbc:mariadb://<HOST>:4000/financas?sslMode=trust
+   jdbc:mariadb://<HOST>:4000/financas?createDatabaseIfNotExist=true&sslMode=trust
    ```
 
 ---
@@ -68,11 +58,12 @@ Se quiser testar envio real de e-mail direto da sua máquina antes de subir para
 O repositório já inclui [`financas/Dockerfile`](../financas/Dockerfile) e [`render.yaml`](../render.yaml).
 
 1. Envie o repositório atualizado para o GitHub.
-2. Acesse **dashboard.render.com → New + → Blueprint** (ou **Web Service** apontando para `financas` com runtime `Docker`) e selecione seu repositório.
+2. Acesse **dashboard.render.com → New + → Web Service** (ou **Blueprint**), selecione seu repositório, defina **Root Directory** = `financas` e **Runtime** = `Docker` (`Free`).
 3. Preencha as variáveis de ambiente solicitadas:
    - `SPRING_DATASOURCE_URL`: URL JDBC do Passo 2
    - `SPRING_DATASOURCE_USERNAME`: usuário do banco
    - `SPRING_DATASOURCE_PASSWORD`: senha do banco
+   - `SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT`: `org.hibernate.dialect.MySQLDialect` *(necessário no TiDB Cloud para evitar `alter table if exists`)*
    - `JWT_SECRET`: se não for gerada automaticamente, informe uma string aleatória com pelo menos 32 caracteres
    - `JPA_DDL_AUTO`: `update`
    - `JPA_SHOW_SQL`: `false`
