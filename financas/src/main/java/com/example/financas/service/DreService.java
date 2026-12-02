@@ -56,7 +56,7 @@ public class DreService {
 
     List<DrePrevisaoProjection> previsoes = tituloService.somarPrevistoPorCategoria(usuarioId, inicio, fim);
     List<DreRealizadoProjection> realizados =
-        movimentacaoRepository.somarRealizadoPorCategoria(usuarioId, inicio, fim);
+        movimentacaoRepository.somarRealizadoPorCategoria(usuarioId, inicio, fim, LocalDate.now());
 
     List<DreLinhaResponse> todasAsLinhas = montarLinhas(previsoes, realizados, true, true);
 

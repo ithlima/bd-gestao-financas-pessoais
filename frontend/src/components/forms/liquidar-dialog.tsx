@@ -3,6 +3,7 @@
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { parseISO } from "date-fns";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -168,7 +169,13 @@ function LiquidarForm({ titulo, onDone }: { titulo: TituloParaLiquidar; onDone: 
             control={control}
             name="data"
             render={({ field }) => (
-              <DatePicker id="liquidar-data" value={field.value || undefined} onChange={(v) => field.onChange(v ?? "")} invalid={!!errors.data} />
+              <DatePicker
+                id="liquidar-data"
+                value={field.value || undefined}
+                onChange={(v) => field.onChange(v ?? "")}
+                invalid={!!errors.data}
+                maxDate={parseISO(today())}
+              />
             )}
           />
         </Field>

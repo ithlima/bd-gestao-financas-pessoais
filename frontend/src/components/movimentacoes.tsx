@@ -27,39 +27,39 @@ export function origemDe(mov: Pick<Movimentacao, "tituloId" | "categoriaId">): O
 
 export function OrigemPill({ mov }: { mov: Pick<Movimentacao, "tituloId" | "categoriaId" | "agendada"> }) {
   const origem = origemDe(mov);
+  const origemBadge =
+    origem === "titulo" ? (
+      <Pill tone="neutral" dot={false}>
+        Título #{mov.tituloId}
+      </Pill>
+    ) : origem === "transferencia" ? (
+      <Pill tone="ink" dot={false}>
+        Transferência
+      </Pill>
+    ) : (
+      <Pill tone="neutral" dot={false}>
+        Avulsa
+      </Pill>
+    );
+
   if (mov.agendada) {
     return (
       <span className="inline-flex flex-wrap items-center gap-1.5">
         <Pill tone="alerta">Agendada</Pill>
-        <Pill tone="ink" dot={false}>
-          Transferência
-        </Pill>
+        {origemBadge}
       </span>
     );
   }
-  if (origem === "titulo")
-    return (
-      <Pill tone="neutral" dot={false}>
-        Título #{mov.tituloId}
-      </Pill>
-    );
-  if (origem === "transferencia")
-    return (
-      <Pill tone="ink" dot={false}>
-        Transferência
-      </Pill>
-    );
-  return (
-    <Pill tone="neutral" dot={false}>
-      Avulsa
-    </Pill>
-  );
+  return origemBadge;
 }
 
 function textoEstorno(mov: Movimentacao) {
   const origem = origemDe(mov);
   if (mov.agendada) {
-    return "Esta transferência ainda está agendada para data futura. As duas pontas serão canceladas e removidas sem alterar os saldos atuais.";
+    if (origem === "transferencia") {
+      return "Esta transferência ainda está agendada para data futura. As duas pontas serão canceladas e removidas sem alterar os saldos atuais.";
+    }
+    return "Este lançamento ainda está agendado para data futura. Ele será cancelado e removido sem alterar o saldo atual da conta.";
   }
   if (origem === "transferencia")
     return "Esta movimentação faz parte de uma transferência. As duas pontas (saída na origem e entrada no destino) serão estornadas juntas.";
@@ -169,7 +169,13 @@ export function MovimentacoesTable({ movimentacoes, loading, mostrarConta = true
       <ConfirmDialog
         open={!!estornando}
         onOpenChange={(open) => !open && setEstornando(null)}
-        title={estornando?.agendada ? "Cancelar transferência agendada?" : "Estornar movimentação?"}
+        title={
+          estornando?.agendada
+            ? origemDe(estornando) === "transferencia"
+              ? "Cancelar transferência agendada?"
+              : "Cancelar lançamento agendado?"
+            : "Estornar movimentação?"
+        }
         description={estornando ? textoEstorno(estornando) : ""}
         confirmLabel={estornando?.agendada ? "Cancelar agendamento" : "Estornar"}
         destructive
@@ -198,7 +204,9 @@ function MovimentacaoSheet({
           <SheetTitle>Movimentação #{id}</SheetTitle>
           <SheetDescription>
             {mov?.agendada
-              ? "Transferência agendada para data futura. Ainda não impactou os saldos das contas."
+              ? origemDe(mov) === "transferencia"
+                ? "Transferência agendada para data futura. Ainda não impactou os saldos das contas."
+                : "Lançamento agendado para data futura. Ainda não impactou o saldo da conta nem a DRE realizada."
               : "Fato realizado no caixa. Correções são feitas por estorno."}
           </SheetDescription>
         </SheetHeader>

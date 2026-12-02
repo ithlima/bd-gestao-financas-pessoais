@@ -19,7 +19,7 @@ No comportamento anterior, ao realizar uma transferência informando uma data an
    - O `DatePicker` define `minDate` para amanhã (`hoje + 1 dia`).
    - A validação Zod (`validarTransferenciaData`) bloqueia envio para `data <= hoje` com erro claro no campo `data`.
 2. Quando **"Agendar para data futura"** está desativado (`agendado === false`):
-   - O `DatePicker` define `maxDate` para `hoje`.
+   - O `DatePicker` mantém todas as datas futuras navegáveis e habilitadas; ao selecionar uma data futura (`data > hoje`), o formulário ativa `agendado = true` automaticamente (ver também `SPEC-005`).
    - Se `data < hoje`, exibe alerta visual explícito informando que se trata de **transferência retroativa realizada** (com impacto imediato no saldo) e exige confirmação explícita (`confirmarRetroativa = true`) antes de habilitar/concluir o envio.
 
 ## 3. Critérios de Aceite

@@ -21,7 +21,7 @@ import { Field } from "@/components/field";
 import { MoneyInput } from "@/components/money-input";
 import { Spinner } from "@/components/spinner";
 import { ContaSelect } from "@/components/forms/selects";
-import { validarTransferenciaData } from "@/lib/domain-rules";
+import { resolverMudancaDataLancamento, validarTransferenciaData } from "@/lib/domain-rules";
 import { toIsoDate, today } from "@/lib/format";
 import { useContas, useTransferir } from "@/lib/queries";
 
@@ -85,7 +85,6 @@ function TransferenciaForm({ contaOrigemInicial, onDone }: { contaOrigemInicial?
   const hoje = today();
   const amanhaDate = addDays(parseISO(hoje), 1);
   const amanhaIso = toIsoDate(amanhaDate);
-  const hojeDate = parseISO(hoje);
 
   const {
     register,
@@ -213,7 +212,7 @@ function TransferenciaForm({ contaOrigemInicial, onDone }: { contaOrigemInicial?
           label={agendado ? "Data do agendamento" : "Data"}
           htmlFor="transf-data"
           error={errors.data?.message}
-          hint={!agendado ? "Para datas futuras, ative 'Agendar para data futura'" : undefined}
+          hint={!agendado ? "Ao escolher uma data futura, o agendamento é ativado automaticamente" : undefined}
         >
           <Controller
             control={control}
@@ -223,12 +222,19 @@ function TransferenciaForm({ contaOrigemInicial, onDone }: { contaOrigemInicial?
                 id="transf-data"
                 value={field.value || undefined}
                 onChange={(v) => {
-                  field.onChange(v ?? "");
-                  setValue("confirmarRetroativa", false, { shouldValidate: false });
+                  const res = resolverMudancaDataLancamento({
+                    novaData: v,
+                    agendadoAtual: agendado,
+                    hoje,
+                  });
+                  field.onChange(res.data);
+                  if (res.agendado !== agendado) {
+                    setValue("agendado", res.agendado, { shouldValidate: true });
+                  }
+                  setValue("confirmarRetroativa", res.confirmarRetroativa, { shouldValidate: false });
                 }}
                 invalid={!!errors.data}
                 minDate={agendado ? amanhaDate : undefined}
-                maxDate={!agendado ? hojeDate : undefined}
               />
             )}
           />

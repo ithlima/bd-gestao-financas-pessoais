@@ -8,7 +8,7 @@ No comportamento anterior:
 
 ## 2. Decisão Arquitetural
 - Preservar o modelo de 5 tabelas (3FN): uma transferência agendada persiste o par de registros na tabela `movimentacao` com `data > hoje`, e o estado `agendada` é **derivado em leitura** (`movimentacao.getData().isAfter(LocalDate.now())`), seguindo o mesmo padrão arquitetural da situação `VENCIDO` em `Titulo`.
-- `calcularSaldoPorConta(usuarioId, dataReferencia)` passa a considerar apenas `m.data <= :dataReferencia` (`LocalDate.now()` no `ContaService`). Dessa forma, no dia agendado, a transferência passa automaticamente a compor o saldo sem depender de jobs externos.
+- `calcularSaldoPorConta(usuarioId, dataReferencia)` passa a considerar apenas `m.data <= :dataReferencia` (`LocalDate.now()` no `ContaService`), e `somarRealizadoPorCategoria(usuarioId, inicio, fim, dataReferencia)` na DRE Realizada (`DreService`) segue a mesma regra para que movimentações futuras não entrem como realizadas antes da data programada. Dessa forma, no dia agendado, a movimentação passa automaticamente a compor saldo e DRE sem depender de jobs externos.
 
 ## 3. Contratos e Regras
 ### Backend (`financas/`)

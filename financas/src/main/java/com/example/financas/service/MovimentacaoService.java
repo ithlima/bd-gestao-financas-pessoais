@@ -98,6 +98,8 @@ public class MovimentacaoService {
 
   @Transactional
   public MovimentacaoResponse registrarAvulsa(MovimentacaoRequest request) {
+    validarModoAgendamento(request.agendado(), request.data(), "uma movimentação", "Movimentação");
+
     Usuario usuario = usuarioService.buscarEntidade(request.usuarioId());
     Conta conta = contaService.validarContaDoUsuario(request.contaId(), request.usuarioId());
     Categoria categoria =
@@ -261,20 +263,8 @@ public class MovimentacaoService {
       throw new RegraNegocioException("A conta de origem não pode ser a mesma de destino");
     }
 
-    LocalDate hoje = LocalDate.now();
-    if (Boolean.TRUE.equals(request.agendado())) {
-      if (request.data().isBefore(hoje)) {
-        throw new RegraNegocioException(
-            "Não é possível agendar uma transferência para uma data anterior à data atual");
-      }
-      if (request.data().isEqual(hoje)) {
-        throw new RegraNegocioException(
-            "Para agendar uma transferência, informe uma data futura (posterior à data atual)");
-      }
-    } else if (Boolean.FALSE.equals(request.agendado()) && request.data().isAfter(hoje)) {
-      throw new RegraNegocioException(
-          "Transferência imediata não pode ter data futura. Utilize a opção de agendamento");
-    }
+    LocalDate hoje = validarModoAgendamento(
+        request.agendado(), request.data(), "uma transferência", "Transferência");
 
     Conta contaOrigem = contaService.validarContaDoUsuario(request.contaOrigemId(), usuarioId);
     Conta contaDestino = contaService.validarContaDoUsuario(request.contaDestinoId(), usuarioId);
@@ -325,5 +315,24 @@ public class MovimentacaoService {
         descricao,
         agendada
     );
+  }
+
+  private LocalDate validarModoAgendamento(
+      Boolean agendado, LocalDate data, String rotuloArtigo, String rotuloInicial) {
+    LocalDate hoje = LocalDate.now();
+    if (Boolean.TRUE.equals(agendado)) {
+      if (data.isBefore(hoje)) {
+        throw new RegraNegocioException(
+            "Não é possível agendar " + rotuloArtigo + " para uma data anterior à data atual");
+      }
+      if (data.isEqual(hoje)) {
+        throw new RegraNegocioException(
+            "Para agendar " + rotuloArtigo + ", informe uma data futura (posterior à data atual)");
+      }
+    } else if (Boolean.FALSE.equals(agendado) && data.isAfter(hoje)) {
+      throw new RegraNegocioException(
+          rotuloInicial + " imediata não pode ter data futura. Utilize a opção de agendamento");
+    }
+    return hoje;
   }
 }

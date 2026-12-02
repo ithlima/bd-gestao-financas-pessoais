@@ -384,4 +384,165 @@ class QaSddRegressionApiTest {
     assertFalse(bodyUpdate.toLowerCase(Locale.ROOT).contains("bruno@teste.com"));
     assertFalse(bodyUpdate.toLowerCase(Locale.ROOT).contains("já existe"));
   }
+
+  @Test
+  @DisplayName("SPEC-005 (Erros 01 e 05): Movimentação avulsa agendada futura não altera saldo nem DRE realizada")
+  void movimentacaoAvulsaAgendadaFuturaNaoAlteraSaldoNemDreRealizada() throws Exception {
+    LocalDate futuro = LocalDate.now().plusDays(7);
+    LocalDate inicioDre = LocalDate.now();
+    LocalDate fimDre = futuro.plusDays(1);
+
+    String payload =
+        String.format(
+            Locale.ROOT,
+            """
+            {
+              "descricao": "Seguro anual agendado",
+              "valor": 400.00,
+              "tipo": "DESPESA",
+              "data": "%s",
+              "categoriaId": 1,
+              "contaId": 1,
+              "usuarioId": 1,
+              "agendado": true
+            }
+            """,
+            futuro);
+
+    String resp =
+        mockMvc
+            .perform(
+                post("/api/v1/movimentacoes")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(payload)
+                    .header("Authorization", tokenAna))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.agendada").value(true))
+            .andExpect(jsonPath("$.data").value(futuro.toString()))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    Long movId = Long.valueOf(resp.replaceAll(".*\"idMovimentacao\"\\s*:\\s*(\\d+).*", "$1"));
+
+    // Saldo da conta 1 deve permanecer intacto (R$ 1.000,00)
+    mockMvc
+        .perform(get("/api/v1/contas/1").header("Authorization", tokenAna))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.saldoAtual").value(1000.0));
+
+    // DRE realizada do período até o futuro não pode somar o agendamento futuro
+    mockMvc
+        .perform(
+            get("/api/v1/dre")
+                .param("usuarioId", "1")
+                .param("inicio", inicioDre.toString())
+                .param("fim", fimDre.toString())
+                .param("modo", "comparativo")
+                .header("Authorization", tokenAna))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalDespesasRealizadas").value(0));
+
+    // Cancelar/estornar remove o lançamento futuro sem impacto
+    mockMvc
+        .perform(post("/api/v1/movimentacoes/" + movId + "/estornar").header("Authorization", tokenAna))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(
+            get("/api/v1/movimentacoes")
+                .param("usuarioId", "1")
+                .header("Authorization", tokenAna))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$", hasSize(0)));
+  }
+
+  @Test
+  @DisplayName("SPEC-005: Bloqueia movimentação avulsa agendada com data <= hoje e imediata com data futura")
+  void bloqueiaMovimentacaoAvulsaComModoInconsistente() throws Exception {
+    LocalDate ontem = LocalDate.now().minusDays(1);
+    LocalDate hoje = LocalDate.now();
+    LocalDate amanha = LocalDate.now().plusDays(1);
+
+    String agendamentoPassado =
+        String.format(
+            Locale.ROOT,
+            """
+            {
+              "descricao": "Passada",
+              "valor": 50.0,
+              "tipo": "DESPESA",
+              "data": "%s",
+              "categoriaId": 1,
+              "contaId": 1,
+              "usuarioId": 1,
+              "agendado": true
+            }
+            """,
+            ontem);
+
+    mockMvc
+        .perform(
+            post("/api/v1/movimentacoes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(agendamentoPassado)
+                .header("Authorization", tokenAna))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.mensagem").value(
+            "Não é possível agendar uma movimentação para uma data anterior à data atual"));
+
+    String agendamentoHoje =
+        String.format(
+            Locale.ROOT,
+            """
+            {
+              "descricao": "Hoje",
+              "valor": 50.0,
+              "tipo": "DESPESA",
+              "data": "%s",
+              "categoriaId": 1,
+              "contaId": 1,
+              "usuarioId": 1,
+              "agendado": true
+            }
+            """,
+            hoje);
+
+    mockMvc
+        .perform(
+            post("/api/v1/movimentacoes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(agendamentoHoje)
+                .header("Authorization", tokenAna))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.mensagem").value(
+            "Para agendar uma movimentação, informe uma data futura (posterior à data atual)"));
+
+    String imediataFutura =
+        String.format(
+            Locale.ROOT,
+            """
+            {
+              "descricao": "Futura imediata",
+              "valor": 50.0,
+              "tipo": "DESPESA",
+              "data": "%s",
+              "categoriaId": 1,
+              "contaId": 1,
+              "usuarioId": 1,
+              "agendado": false
+            }
+            """,
+            amanha);
+
+    mockMvc
+        .perform(
+            post("/api/v1/movimentacoes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(imediataFutura)
+                .header("Authorization", tokenAna))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.mensagem").value(
+            "Movimentação imediata não pode ter data futura. Utilize a opção de agendamento"));
+  }
 }

@@ -223,11 +223,22 @@ export function useMovimentacao(id: number | null) {
 }
 
 export function useRegistrarMovimentacao() {
-  return useFinanceMutation(
-    (data: MovimentacaoRequest) =>
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: MovimentacaoRequest) =>
       request<Movimentacao>("/movimentacoes", { method: "POST", body: data }),
-    "Lançamento registrado",
-  );
+    onSuccess: async (resultado) => {
+      await queryClient.invalidateQueries();
+      if (resultado.agendada) {
+        toast.success("Lançamento agendado", {
+          description: "O saldo da conta não será alterado até a data programada.",
+        });
+      } else {
+        toast.success("Lançamento registrado");
+      }
+    },
+    onError: notifyError,
+  });
 }
 
 export function useTransferir() {

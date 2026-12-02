@@ -20,4 +20,17 @@ public record MovimentacaoRequest(
     @NotNull(message = "A data é obrigatória") LocalDate data,
     @NotNull(message = "A categoria é obrigatória") Long categoriaId,
     @NotNull(message = "A conta é obrigatória") Long contaId,
-    @NotNull(message = "O usuário é obrigatório") Long usuarioId) {}
+    @NotNull(message = "O usuário é obrigatório") Long usuarioId,
+    Boolean agendado) {
+
+  public MovimentacaoRequest(
+      String descricao,
+      BigDecimal valor,
+      TipoMovimentacao tipo,
+      LocalDate data,
+      Long categoriaId,
+      Long contaId,
+      Long usuarioId) {
+    this(descricao, valor, tipo, data, categoriaId, contaId, usuarioId, null);
+  }
+}

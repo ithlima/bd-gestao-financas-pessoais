@@ -137,6 +137,7 @@ export interface MovimentacaoRequest {
   categoriaId: number;
   contaId: number;
   usuarioId: number;
+  agendado?: boolean;
 }
 
 export interface TransferenciaRequest {

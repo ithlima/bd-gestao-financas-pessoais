@@ -57,6 +57,7 @@ public interface MovimentacaoRepository extends JpaRepository<Movimentacao, Long
             JOIN categoria c ON c.id_categoria = m.categoria_id
            WHERE m.usuario_id = :usuarioId
              AND m.data BETWEEN :inicio AND :fim
+             AND m.data <= :dataReferencia
              AND m.is_transferencia = false
            GROUP BY m.categoria_id, c.nome, m.tipo
            ORDER BY c.nome
@@ -65,7 +66,13 @@ public interface MovimentacaoRepository extends JpaRepository<Movimentacao, Long
   List<DreRealizadoProjection> somarRealizadoPorCategoria(
       @Param("usuarioId") Long usuarioId,
       @Param("inicio") LocalDate inicio,
-      @Param("fim") LocalDate fim);
+      @Param("fim") LocalDate fim,
+      @Param("dataReferencia") LocalDate dataReferencia);
+
+  default List<DreRealizadoProjection> somarRealizadoPorCategoria(
+      Long usuarioId, LocalDate inicio, LocalDate fim) {
+    return somarRealizadoPorCategoria(usuarioId, inicio, fim, LocalDate.now());
+  }
 
   @Query(
       value =

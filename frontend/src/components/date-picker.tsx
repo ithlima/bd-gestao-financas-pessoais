@@ -7,6 +7,7 @@ import { CalendarDays, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { calcularLimitesCalendario } from "@/lib/domain-rules";
 import { formatDate, toIsoDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,7 @@ export function DatePicker({
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const selected = value ? parseISO(value) : undefined;
+  const { startMonth, endMonth } = calcularLimitesCalendario(new Date(), minDate, maxDate);
   const disabledDays = [
     ...(minDate ? [{ before: minDate }] : []),
     ...(maxDate ? [{ after: maxDate }] : []),
@@ -78,6 +80,8 @@ export function DatePicker({
           locale={ptBR}
           selected={selected}
           defaultMonth={selected ?? minDate ?? maxDate}
+          startMonth={startMonth}
+          endMonth={endMonth}
           disabled={disabledDays.length > 0 ? disabledDays : undefined}
           captionLayout="dropdown"
           onSelect={(date) => {

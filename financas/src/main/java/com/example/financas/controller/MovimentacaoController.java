@@ -105,7 +105,7 @@ public class MovimentacaoController {
     Long idFinal = com.example.financas.config.SecurityUtils.validarUsuario(request.usuarioId(), usuario);
     MovimentacaoRequest requestSegura = new MovimentacaoRequest(
         request.descricao(), request.valor(), request.tipo(), request.data(),
-        request.categoriaId(), request.contaId(), idFinal);
+        request.categoriaId(), request.contaId(), idFinal, request.agendado());
     return ResponseEntity.status(HttpStatus.CREATED)
         .body(movimentacaoService.registrarAvulsa(requestSegura));
   }

@@ -19,6 +19,7 @@ REQUIRED_FILES=(
   "specs/SPEC-002-bloqueio-agendamento-retroativo.md"
   "specs/SPEC-003-recuperacao-credenciais-login.md"
   "specs/SPEC-004-prevencao-enumeracao-usuarios.md"
+  "specs/SPEC-005-selecao-data-futura-e-agendamento-lancamentos.md"
   "specs/qa-report.md"
 )
 for rel in "${REQUIRED_FILES[@]}"; do

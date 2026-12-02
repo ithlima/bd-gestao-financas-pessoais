@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  calcularLimitesCalendario,
   calcularSaldosExtrato,
+  resolverMudancaDataLancamento,
   resumirMovimentacoesRealizadas,
+  validarLancamentoData,
   validarTransferenciaData,
 } from "../domain-rules.ts";
 
@@ -81,4 +84,63 @@ test("SPEC-001: Extrato e resumo ignoram movimentações agendadas futuras nos s
   assert.equal(resumo.quantidadeAgendadas, 1);
   assert.equal(resumo.totalEntradasRealizadas, 200);
   assert.equal(resumo.totalSaidasRealizadas, 50);
+});
+
+test("SPEC-005 (Erro 05): Selecionar data futura no calendário ativa agendamento automaticamente", () => {
+  const futuroMesSeguinte = resolverMudancaDataLancamento({
+    novaData: "2026-12-15",
+    agendadoAtual: false,
+    hoje: "2026-12-01",
+  });
+  assert.deepEqual(futuroMesSeguinte, {
+    data: "2026-12-15",
+    agendado: true,
+    confirmarRetroativa: false,
+  });
+
+  const futuroAnoSeguinte = resolverMudancaDataLancamento({
+    novaData: "2027-01-15",
+    agendadoAtual: false,
+    hoje: "2026-12-01",
+  });
+  assert.deepEqual(futuroAnoSeguinte, {
+    data: "2027-01-15",
+    agendado: true,
+    confirmarRetroativa: false,
+  });
+
+  const voltaParaHoje = resolverMudancaDataLancamento({
+    novaData: "2026-12-01",
+    agendadoAtual: true,
+    hoje: "2026-12-01",
+  });
+  assert.equal(voltaParaHoje.data, "2026-12-01");
+  assert.equal(voltaParaHoje.agendado, true);
+});
+
+test("SPEC-005 (Erro 05): DatePicker libera navegação para anos futuros além de dezembro", () => {
+  const dez = new Date(2026, 11, 1);
+  const { startMonth, endMonth } = calcularLimitesCalendario(dez);
+  assert.equal(startMonth.getFullYear(), 2006);
+  assert.ok(endMonth.getFullYear() >= 2036);
+  assert.equal(endMonth.getMonth(), 11);
+});
+
+test("SPEC-005 (Erro 01): Validação de lançamento avulso segue as mesmas regras de agendamento e retroativo", () => {
+  const futuroAgendado = validarLancamentoData({
+    data: AMANHA,
+    agendado: true,
+    hoje: HOJE,
+    entidade: "movimentação",
+  });
+  assert.equal(futuroAgendado.ok, true);
+
+  const passadoAgendado = validarLancamentoData({
+    data: ONTEM,
+    agendado: true,
+    hoje: HOJE,
+    entidade: "movimentação",
+  });
+  assert.equal(passadoAgendado.ok, false);
+  assert.match(passadoAgendado.mensagem ?? "", /movimentação/i);
 });
