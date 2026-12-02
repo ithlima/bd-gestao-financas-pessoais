@@ -3,14 +3,19 @@ package com.example.financas;
 import com.example.financas.config.TokenService;
 import com.example.financas.entity.Usuario;
 import com.example.financas.repository.UsuarioRepository;
+import com.example.financas.service.EmailService;
+import com.example.financas.service.RecuperacaoSenhaCodigoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -36,11 +41,15 @@ class QaSddRegressionApiTest {
   @Autowired private TokenService tokenService;
   @Autowired private UsuarioRepository usuarioRepository;
   @Autowired private PasswordEncoder passwordEncoder;
+  @Autowired private RecuperacaoSenhaCodigoService recuperacaoSenhaCodigoService;
+  @MockitoSpyBean private EmailService emailService;
 
   private String tokenAna;
 
   @BeforeEach
   void setup() {
+    recuperacaoSenhaCodigoService.limparTodos();
+    Mockito.reset(emailService);
     Usuario ana = usuarioRepository.findById(1L).orElseThrow();
     ana.setSenha(passwordEncoder.encode("segredo123"));
     usuarioRepository.save(ana);
@@ -262,8 +271,8 @@ class QaSddRegressionApiTest {
   }
 
   @Test
-  @DisplayName("SPEC-003 (Erro 03): Fluxo público de recuperação é neutro, de uso único e isolado de sessão")
-  void recuperacaoDeSenhaStatelessUsoUnicoENeutra() throws Exception {
+  @DisplayName("SPEC-003 / SPEC-006: Recuperação envia código de 6 dígitos por e-mail, é neutra, uso único e limita tentativas")
+  void recuperacaoDeSenhaPorCodigoEmailNeutraEUsoUnico() throws Exception {
     String respExistente =
         mockMvc
             .perform(
@@ -288,25 +297,34 @@ class QaSddRegressionApiTest {
 
     assertEquals(respExistente, respInexistente);
 
-    Usuario ana = usuarioRepository.findByEmail("ana@teste.com").orElseThrow();
-    String tokenRecuperacao = tokenService.gerarTokenRecuperacao(ana);
+    ArgumentCaptor<String> emailCaptor = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<String> codigoCaptor = ArgumentCaptor.forClass(String.class);
+    Mockito.verify(emailService, Mockito.times(1))
+        .enviarCodigoRecuperacaoSenha(
+            emailCaptor.capture(), Mockito.any(), codigoCaptor.capture(), Mockito.anyInt());
+    assertEquals("ana@teste.com", emailCaptor.getValue());
+    String codigoReal = codigoCaptor.getValue();
+    assertTrue(codigoReal.matches("\\d{6}"), "Código gerado deve conter exatamente 6 dígitos");
 
-    // Token de recuperação NÃO pode autenticar endpoints da API
+    // Código incorreto falha com 422 sem alterar a senha
+    String codigoErrado = "000000".equals(codigoReal) ? "111111" : "000000";
     mockMvc
         .perform(
-            get("/api/v1/contas")
-                .param("usuarioId", "1")
-                .header("Authorization", "Bearer " + tokenRecuperacao))
-        .andExpect(status().isUnauthorized());
+            post("/api/v1/auth/redefinir-senha")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    String.format(
+                        Locale.ROOT,
+                        "{\"email\":\"ana@teste.com\",\"codigo\":\"%s\",\"novaSenha\":\"novaSenhaSegura456\"}",
+                        codigoErrado)))
+        .andExpect(status().isUnprocessableEntity());
 
-    // Redefine a senha com sucesso
+    // Redefine a senha com sucesso usando o código recebido por e-mail
     String redefinicao =
         String.format(
             Locale.ROOT,
-            """
-            {"token": "%s", "novaSenha": "novaSenhaSegura456"}
-            """,
-            tokenRecuperacao);
+            "{\"email\":\"ana@teste.com\",\"codigo\":\"%s\",\"novaSenha\":\"novaSenhaSegura456\"}",
+            codigoReal);
 
     mockMvc
         .perform(
@@ -325,13 +343,66 @@ class QaSddRegressionApiTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.token").isNotEmpty());
 
-    // Reutilização do mesmo token deve ser bloqueada (uso único)
+    // Reutilização do mesmo código deve ser bloqueada (uso único)
     mockMvc
         .perform(
             post("/api/v1/auth/redefinir-senha")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(redefinicao))
         .andExpect(status().isUnprocessableEntity());
+
+    // Solicita novo código e valida bloqueio após 5 tentativas inválidas
+    Mockito.reset(emailService);
+    mockMvc
+        .perform(
+            post("/api/v1/auth/esqueci-senha")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"ana@teste.com\"}"))
+        .andExpect(status().isOk());
+
+    ArgumentCaptor<String> segundoCodigoCaptor = ArgumentCaptor.forClass(String.class);
+    Mockito.verify(emailService, Mockito.times(1))
+        .enviarCodigoRecuperacaoSenha(
+            Mockito.eq("ana@teste.com"),
+            Mockito.any(),
+            segundoCodigoCaptor.capture(),
+            Mockito.anyInt());
+    String segundoCodigo = segundoCodigoCaptor.getValue();
+    String outroErrado = "999999".equals(segundoCodigo) ? "888888" : "999999";
+
+    for (int i = 0; i < 5; i++) {
+      mockMvc
+          .perform(
+              post("/api/v1/auth/redefinir-senha")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(
+                      String.format(
+                          Locale.ROOT,
+                          "{\"email\":\"ana@teste.com\",\"codigo\":\"%s\",\"novaSenha\":\"outraSenha789\"}",
+                          outroErrado)))
+          .andExpect(status().isUnprocessableEntity());
+    }
+
+    // Após 5 tentativas falhas, até o código correto foi invalidado
+    mockMvc
+        .perform(
+            post("/api/v1/auth/redefinir-senha")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    String.format(
+                        Locale.ROOT,
+                        "{\"email\":\"ana@teste.com\",\"codigo\":\"%s\",\"novaSenha\":\"outraSenha789\"}",
+                        segundoCodigo)))
+        .andExpect(status().isUnprocessableEntity());
+  }
+
+  @Test
+  @DisplayName("SPEC-006: Healthcheck público responde 200 UP sem autenticação")
+  void healthcheckPublicoRespondeUp() throws Exception {
+    mockMvc
+        .perform(get("/api/v1/health"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UP"));
   }
 
   @Test

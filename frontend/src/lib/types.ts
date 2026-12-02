@@ -26,7 +26,8 @@ export interface EsqueciSenhaRequest {
 }
 
 export interface RedefinirSenhaRequest {
-  token: string;
+  email: string;
+  codigo: string;
   novaSenha: string;
 }
 

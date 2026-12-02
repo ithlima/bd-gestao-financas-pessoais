@@ -57,6 +57,7 @@ public class SecurityConfig {
             })
         )
         .authorizeHttpRequests(autorizacao -> autorizacao
+            .requestMatchers(HttpMethod.GET, "/api/v1/health").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/esqueci-senha", "/api/v1/auth/redefinir-senha").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/v1/usuarios").permitAll() // Permitir registro
             .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll() // Swagger

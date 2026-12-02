@@ -1,5 +1,7 @@
 # SPEC-003 — Fluxo Público de Recuperação de Credenciais na Tela de Login (Erro QA 03)
 
+> **Atualização (`SPEC-006`):** O mecanismo de token JWT impresso no terminal descrito nesta spec original foi evoluído na [`SPEC-006`](SPEC-006-recuperacao-senha-codigo-email-e-deploy.md) para **código numérico de 6 dígitos enviado por e-mail real** (`{"email", "codigo", "novaSenha"}`), mantendo a arquitetura de 5 tabelas e a proteção anti-enumeração.
+
 ## 1. Contexto e Causa Raiz
 A tela de login (`frontend/src/app/(auth)/entrar/page.tsx`) exibia apenas os campos `E-mail`, `Senha`, o botão `Entrar` e o link `Criar cadastro`, sem fluxo ou links para recuperação de senha ou recuperação de e-mail cadastrado. O backend tampouco possuía endpoints públicos de recuperação em `/api/v1/auth`.
 

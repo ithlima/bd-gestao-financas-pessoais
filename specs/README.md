@@ -23,3 +23,4 @@ Este diretório concentra a **fonte da verdade funcional e técnica** da etapa f
 | `SPEC-003` | Fluxo Público de Recuperação de Credenciais na Tela de Login | Erro 03 | Corrigido ✅ |
 | `SPEC-004` | Prevenção de Enumeração de Usuários no Cadastro e Atualização | Erro 04 | Corrigido ✅ |
 | `SPEC-005` | Seleção de Data Futura no Calendário e Agendamento de Lançamentos | Erros 01 e 05 | Corrigido ✅ |
+| `SPEC-006` | Recuperação de Senha por Código de 6 Dígitos via E-mail Real e Deploy Gratuito | Evolução | Ativo ✅ |

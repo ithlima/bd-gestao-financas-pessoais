@@ -162,3 +162,11 @@ export function resumirMovimentacoesRealizadas<T extends MovimentacaoCalculavel>
     quantidadeAgendadas: movimentacoes.length - realizadas.length,
   };
 }
+
+export function normalizarCodigoRecuperacao(valor: string): string {
+  return valor.replace(/\D/g, "").slice(0, 6);
+}
+
+export function validarCodigoRecuperacao(codigo: string): boolean {
+  return /^\d{6}$/.test(codigo.trim());
+}

@@ -23,10 +23,6 @@ public class TokenService {
   private static final Logger log = LoggerFactory.getLogger(TokenService.class);
   private static final String DEFAULT_DEV_SECRET = "minha-chave-secreta-muito-segura-e-longa-para-jwt";
   private static final String PURPOSE_ACCESS = "ACCESS";
-  private static final String PURPOSE_PASSWORD_RESET = "PASSWORD_RESET";
-  private static final long EXPIRACAO_RECUPERACAO_MS = 900_000L;
-
-  public record DadosTokenRecuperacao(Long usuarioId, String pwdFingerprint) {}
 
   @Value("${jwt.secret:" + DEFAULT_DEV_SECRET + "}")
   private String secret;
@@ -84,34 +80,5 @@ public class TokenService {
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException("Algoritmo SHA-256 indisponível", e);
     }
-  }
-
-  public String gerarTokenRecuperacao(Usuario usuario) {
-    return Jwts.builder()
-        .subject(usuario.getIdUsuario().toString())
-        .claim("purpose", PURPOSE_PASSWORD_RESET)
-        .claim("pwd", calcularFingerprintSenha(usuario.getSenha()))
-        .issuedAt(new Date())
-        .expiration(new Date(System.currentTimeMillis() + EXPIRACAO_RECUPERACAO_MS))
-        .signWith(getSigningKey())
-        .compact();
-  }
-
-  public DadosTokenRecuperacao validarTokenRecuperacao(String token) {
-    Claims payload = Jwts.parser()
-        .verifyWith(getSigningKey())
-        .build()
-        .parseSignedClaims(token)
-        .getPayload();
-    String purpose = payload.get("purpose", String.class);
-    if (!PURPOSE_PASSWORD_RESET.equals(purpose)) {
-      throw new IllegalArgumentException("Token inválido para redefinição de senha");
-    }
-    String subject = payload.getSubject();
-    String pwd = payload.get("pwd", String.class);
-    if (subject == null || subject.isBlank() || pwd == null || pwd.isBlank()) {
-      throw new IllegalArgumentException("Token de recuperação incompleto");
-    }
-    return new DadosTokenRecuperacao(Long.valueOf(subject), pwd);
   }
 }

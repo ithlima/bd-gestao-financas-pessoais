@@ -18,3 +18,9 @@ target/
 *.py
 *.pyc
 __pycache__/
+
+# Variáveis de ambiente locais (nunca commitar segredos)
+.env
+.env.local
+.env.*.local
+!.env.example

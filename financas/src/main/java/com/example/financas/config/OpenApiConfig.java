@@ -88,6 +88,7 @@ public class OpenApiConfig {
                         .description("Insira o token JWT gerado pelo endpoint /api/v1/auth/login")))
         .tags(
             List.of(
+                new Tag().name("Sistema").description("Monitoramento e saúde operacional da API."),
                 new Tag().name("Autenticação").description("Login e autenticação de usuários."),
                 new Tag().name("Usuários").description("Cadastro dos donos dos dados financeiros."),
                 new Tag().name("Contas").description("Onde o dinheiro está. O saldo é calculado, não armazenado."),

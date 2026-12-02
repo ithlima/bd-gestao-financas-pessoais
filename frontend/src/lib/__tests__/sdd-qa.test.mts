@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import {
   calcularLimitesCalendario,
   calcularSaldosExtrato,
+  normalizarCodigoRecuperacao,
   resolverMudancaDataLancamento,
   resumirMovimentacoesRealizadas,
+  validarCodigoRecuperacao,
   validarLancamentoData,
   validarTransferenciaData,
 } from "../domain-rules.ts";
@@ -143,4 +145,13 @@ test("SPEC-005 (Erro 01): Validação de lançamento avulso segue as mesmas regr
   });
   assert.equal(passadoAgendado.ok, false);
   assert.match(passadoAgendado.mensagem ?? "", /movimentação/i);
+});
+
+test("SPEC-006: Normalização e validação do código de recuperação de 6 dígitos", () => {
+  assert.equal(normalizarCodigoRecuperacao("12a3-45b678"), "123456");
+  assert.equal(normalizarCodigoRecuperacao("  09 87 65 "), "098765");
+  assert.equal(validarCodigoRecuperacao("123456"), true);
+  assert.equal(validarCodigoRecuperacao(" 000421 "), true);
+  assert.equal(validarCodigoRecuperacao("12345"), false);
+  assert.equal(validarCodigoRecuperacao("12345a"), false);
 });

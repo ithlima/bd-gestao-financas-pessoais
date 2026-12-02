@@ -79,8 +79,8 @@ TÍTULO (Previsão / Compromisso)  ──[pagar / receber]──>  MOVIMENTAÇÃ
 ## Regras de Negócio e Segurança
 
 ### Autenticação e Isolamento Multiusuário
-- **Stateless JWT**: `POST /api/v1/auth/login` autentica via e-mail/senha (BCrypt) e retorna um token Bearer assinado (`TokenService`).
-- **Rotas públicas**: `POST /api/v1/auth/login`, `POST /api/v1/auth/esqueci-senha`, `POST /api/v1/auth/redefinir-senha`, `POST /api/v1/usuarios`, `/v3/api-docs/**` e `/swagger-ui/**`. Todas as demais rotas exigem token válido de usuário ativo (`SecurityFilter`), recusando tokens de recuperação (`purpose = PASSWORD_RESET`) como sessão.
+- **Stateless JWT + Recuperação por E-mail**: `POST /api/v1/auth/login` autentica via e-mail/senha (BCrypt) e retorna um token Bearer assinado (`TokenService`). A recuperação de senha (`POST /api/v1/auth/esqueci-senha` e `POST /api/v1/auth/redefinir-senha`) gera um **código numérico de 6 dígitos** (validade de 15 min, máximo de 5 tentativas, armazenado em memória com hash SHA-256 + salt para preservar o schema de 5 tabelas) e o envia por **e-mail real** via Brevo, Resend ou SMTP.
+- **Rotas públicas**: `GET /api/v1/health`, `POST /api/v1/auth/login`, `POST /api/v1/auth/esqueci-senha`, `POST /api/v1/auth/redefinir-senha`, `POST /api/v1/usuarios`, `/v3/api-docs/**` e `/swagger-ui/**`. Todas as demais rotas exigem token válido de usuário ativo (`SecurityFilter`).
 - **Anti-Enumeração de Usuários**: `POST /api/v1/usuarios` e `POST /api/v1/auth/esqueci-senha` respondem de forma neutra sem confirmar existência de e-mails cadastrados.
 - **Isolamento**: `SecurityUtils` valida a posse dos recursos em todas as operações de leitura, alteração, movimentação, transferência e estorno. `GET /api/v1/usuarios` retorna apenas o próprio usuário autenticado.
 - **Erros padronizados**: `GlobalExceptionHandler` e `SecurityConfig` retornam `ErroResponse` JSON para validações (`400`), autenticação (`401`), regras de negócio (`422`), conflitos (`409`), mídia não suportada (`415`) e recursos inexistentes (`404`), sem expor detalhes internos.
@@ -97,7 +97,7 @@ TÍTULO (Previsão / Compromisso)  ──[pagar / receber]──>  MOVIMENTAÇÃ
 
 | Recurso | Rotas |
 |---|---|
-| **Auth** | `POST /auth/login`, `POST /auth/esqueci-senha`, `POST /auth/redefinir-senha` |
+| **Sistema / Auth** | `GET /health`, `POST /auth/login`, `POST /auth/esqueci-senha`, `POST /auth/redefinir-senha` |
 | **Usuários** | `GET /usuarios`, `GET /usuarios/me`, `GET /usuarios/{id}`, `POST /usuarios`, `PUT /usuarios/{id}`, `DELETE /usuarios/{id}` |
 | **Contas** | `GET /contas`, `GET /contas/{id}`, `GET /contas/{id}/extrato`, `POST /contas`, `PUT /contas/{id}`, `DELETE /contas/{id}` |
 | **Categorias** | `GET /categorias`, `GET /categorias/{id}`, `POST /categorias`, `PUT /categorias/{id}`, `DELETE /categorias/{id}` |
@@ -132,3 +132,4 @@ TÍTULO (Previsão / Compromisso)  ──[pagar / receber]──>  MOVIMENTAÇÃ
    .\mvnw.cmd test          # Linux/macOS: ./mvnw test
    ```
    Consulte [`AGENTS.md`](AGENTS.md), [`specs/README.md`](specs/README.md) e [`specs/qa-report.md`](specs/qa-report.md) para os guardrails e rastreabilidade de QA.
+6. **Hospedagem Gratuita na Internet e E-mail Real:** siga o passo a passo em [`docs/DEPLOY_GRATUITO.md`](docs/DEPLOY_GRATUITO.md) (Vercel + Render + Aiven/TiDB + Brevo/Gmail SMTP).
