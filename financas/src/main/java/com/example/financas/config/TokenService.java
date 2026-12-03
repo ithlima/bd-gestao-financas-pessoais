@@ -30,6 +30,8 @@ public class TokenService {
   @Value("${jwt.expiration:86400000}")
   private Long expiration;
 
+  private SecretKey signingKey;
+
   @PostConstruct
   void validarConfiguracao() {
     if (DEFAULT_DEV_SECRET.equals(secret)) {
@@ -38,10 +40,14 @@ public class TokenService {
     if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
       throw new IllegalStateException("jwt.secret deve ter pelo menos 32 bytes para assinatura HS256/HS384");
     }
+    this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
   }
 
   private SecretKey getSigningKey() {
-    return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    if (signingKey == null) {
+      signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    }
+    return signingKey;
   }
 
   public String gerarToken(Usuario usuario) {

@@ -101,3 +101,11 @@ O repositório já inclui [`financas/Dockerfile`](../financas/Dockerfile) e [`re
 4. Informe o e-mail cadastrado e clique em **Enviar código por e-mail**.
 5. Confira o recebimento do e-mail com o **código de 6 dígitos**, informe-o na tela e defina a nova senha.
 6. Confirme que o login funciona com a nova senha e que reutilizar o mesmo código falha.
+
+---
+
+## Dicas de Desempenho em Produção (Render Free + TiDB)
+
+- **Reduzir tempo de *cold start*:** após o primeiro deploy criar as 5 tabelas no TiDB Cloud, altere a variável `JPA_DDL_AUTO` de `update` para `none` no painel do Render. Isso evita que o Hibernate consulte metadados do schema remoto a cada inicialização.
+- **Evitar hibernação nos horários de uso:** configure um monitor gratuito (ex.: **UptimeRobot** ou **Cron-job.org**) para fazer um `GET https://<seu-servico>.onrender.com/api/v1/health` a cada 10–14 minutos durante os períodos em que o sistema precisar responder instantaneamente.
+- **Pool de conexões HikariCP em nuvem:** o backend já vem configurado com padrões seguros para bancos serverless (`max-lifetime=240000` ms, `idle-timeout=120000` ms, `keepalive-time=60000` ms, `maximum-pool-size=5`), ajustáveis via variáveis `HIKARI_MAX_POOL_SIZE`, `HIKARI_MAX_LIFETIME_MS` e `HIKARI_KEEPALIVE_TIME_MS`.

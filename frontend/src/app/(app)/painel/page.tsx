@@ -13,8 +13,9 @@ import { Money } from "@/components/money";
 import { origemDe } from "@/components/movimentacoes";
 import { Pill, SituacaoAbertoBadge } from "@/components/status-badge";
 import { useAuth } from "@/lib/auth";
+import { extrairTitulosVencidosDoResumo } from "@/lib/domain-rules";
 import { formatDate, formatMoney, labelTipoConta, plural } from "@/lib/format";
-import { useContas, useMovimentacoes, useResumoFinanceiro, useTitulosVencidos } from "@/lib/queries";
+import { useContas, useMovimentacoes, useResumoFinanceiro } from "@/lib/queries";
 import type { PosicaoTitulos } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -26,11 +27,11 @@ export default function PainelPage() {
 
   const resumo = useResumoFinanceiro({ dataReferencia, janelaDias });
   const contas = useContas();
-  const vencidos = useTitulosVencidos(dataReferencia);
   const movimentacoes = useMovimentacoes();
   const [liquidando, setLiquidando] = useState<TituloParaLiquidar | null>(null);
 
   const saldoContas = (contas.data ?? []).reduce((t, c) => t + c.saldoAtual, 0);
+  const vencidosLista = extrairTitulosVencidosDoResumo(resumo.data);
   const proximos = [
     ...(resumo.data?.contasAPagar.aVencerProximosDias ?? []),
     ...(resumo.data?.contasAReceber.aVencerProximosDias ?? []),
@@ -202,20 +203,20 @@ export default function PainelPage() {
           <header className="flex items-center justify-between border-b px-5 py-4">
             <div className="flex items-center gap-2">
               <p className="font-medium">Títulos vencidos</p>
-              <Skeleton id="painel-5" loading={vencidos.isLoading} label="Carregando títulos vencidos">
-                <Pill tone={(vencidos.data ?? []).length > 0 ? "despesa" : "neutral"}>{(vencidos.data ?? []).length}</Pill>
+              <Skeleton id="painel-5" loading={resumo.isLoading} label="Carregando títulos vencidos">
+                <Pill tone={vencidosLista.length > 0 ? "despesa" : "neutral"}>{vencidosLista.length}</Pill>
               </Skeleton>
             </div>
             <Button variant="ghost" size="sm" asChild>
               <Link href="/titulos">Ver títulos</Link>
             </Button>
           </header>
-          <Skeleton id="painel-6" loading={vencidos.isLoading}>
-            {(vencidos.data ?? []).length === 0 ? (
+          <Skeleton id="painel-6" loading={resumo.isLoading}>
+            {vencidosLista.length === 0 ? (
               <p className="px-5 py-10 text-center text-sm text-muted-foreground">Nenhum título em atraso.</p>
             ) : (
               <ul className="divide-y">
-                {vencidos.data?.slice(0, 6).map((t) => (
+                {vencidosLista.slice(0, 6).map((t) => (
                   <li key={t.idTitulo} className="flex items-center justify-between gap-3 px-5 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium" title={t.descricao}>

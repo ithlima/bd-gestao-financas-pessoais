@@ -6,6 +6,7 @@ import com.example.financas.dto.request.UsuarioRequest;
 import com.example.financas.dto.response.UsuarioResponse;
 import com.example.financas.entity.Usuario;
 import com.example.financas.exception.RegraNegocioException;
+import com.example.financas.mapper.UsuarioMapper;
 import com.example.financas.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,8 +34,8 @@ public class UsuarioController {
       description = "Devolve apenas os dados do usuário autenticado.")
   @GetMapping
   public List<UsuarioResponse> listar(@AuthenticationPrincipal Usuario usuario) {
-    Long id = SecurityUtils.exigirAutenticado(usuario);
-    return List.of(usuarioService.buscarPorId(id));
+    SecurityUtils.exigirAutenticado(usuario);
+    return List.of(UsuarioMapper.toResponse(usuario));
   }
 
   @Operation(
@@ -42,8 +43,8 @@ public class UsuarioController {
       description = "Retorna os dados do usuário atualmente logado.")
   @GetMapping("/me")
   public UsuarioResponse me(@AuthenticationPrincipal Usuario usuario) {
-    Long id = SecurityUtils.exigirAutenticado(usuario);
-    return usuarioService.buscarPorId(id);
+    SecurityUtils.exigirAutenticado(usuario);
+    return UsuarioMapper.toResponse(usuario);
   }
 
   @Operation(summary = "Busca um usuário por id", description = "Responde 404 se o id não existir.")

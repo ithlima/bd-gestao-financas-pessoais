@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ResumoFinanceiroService {
@@ -53,11 +54,28 @@ public class ResumoFinanceiroService {
       Long usuarioId, LocalDate dataReferencia, Integer janelaDias) {
 
     LocalDate referencia = dataReferencia != null ? dataReferencia : LocalDate.now();
+    int janela = validarJanela(janelaDias);
 
     usuarioService.buscarEntidade(usuarioId);
 
-    PosicaoTitulosResponse aPagar = contasAPagar(usuarioId, referencia, janelaDias);
-    PosicaoTitulosResponse aReceber = contasAReceber(usuarioId, referencia, janelaDias);
+    List<Titulo> todosPendentes =
+        tituloRepository.findComCategoriaByUsuarioIdAndSituacao(usuarioId, SituacaoTitulo.PENDENTE);
+
+    Map<Long, MovimentacaoService.ResumoRealizacaoTitulo> realizacoes =
+        movimentacaoService.resumirRealizacaoPorTitulos(
+            todosPendentes.stream().map(Titulo::getIdTitulo).toList());
+
+    List<Titulo> pendentesAPagar =
+        todosPendentes.stream().filter(t -> t.getTipo() == TipoMovimentacao.DESPESA).toList();
+    List<Titulo> pendentesAReceber =
+        todosPendentes.stream().filter(t -> t.getTipo() == TipoMovimentacao.RECEITA).toList();
+
+    PosicaoTitulosResponse aPagar =
+        montarPosicaoComDados(
+            usuarioId, TipoMovimentacao.DESPESA, referencia, janela, pendentesAPagar, realizacoes);
+    PosicaoTitulosResponse aReceber =
+        montarPosicaoComDados(
+            usuarioId, TipoMovimentacao.RECEITA, referencia, janela, pendentesAReceber, realizacoes);
 
     BigDecimal saldoPrevisto =
         aReceber.totalEmAberto().subtract(aPagar.totalEmAberto());
@@ -78,19 +96,38 @@ public class ResumoFinanceiroService {
 
     LocalDate referencia = dataReferencia != null ? dataReferencia : LocalDate.now();
     int janela = validarJanela(janelaDias);
-    LocalDate limiteDaJanela = referencia.plusDays(janela);
 
     List<Titulo> pendentes =
-        tituloRepository
-            .findByUsuarioIdUsuarioAndSituacao(usuarioId, SituacaoTitulo.PENDENTE)
-            .stream()
-            .filter(t -> t.getTipo() == tipo)
-            .toList();
+        tituloRepository.findComCategoriaFiltrado(usuarioId, tipo, SituacaoTitulo.PENDENTE);
+
+    Map<Long, MovimentacaoService.ResumoRealizacaoTitulo> realizacoes =
+        movimentacaoService.resumirRealizacaoPorTitulos(
+            pendentes.stream().map(Titulo::getIdTitulo).toList());
+
+    return montarPosicaoComDados(usuarioId, tipo, referencia, janela, pendentes, realizacoes);
+  }
+
+  private PosicaoTitulosResponse montarPosicaoComDados(
+      Long usuarioId,
+      TipoMovimentacao tipo,
+      LocalDate referencia,
+      int janela,
+      List<Titulo> pendentes,
+      Map<Long, MovimentacaoService.ResumoRealizacaoTitulo> realizacoes) {
+
+    LocalDate limiteDaJanela = referencia.plusDays(janela);
 
     List<TituloEmAbertoResponse> itens =
         pendentes.stream()
-            .map(titulo -> montarItem(titulo, referencia))
-
+            .map(
+                titulo -> {
+                  BigDecimal jaRealizado =
+                      realizacoes
+                          .getOrDefault(
+                              titulo.getIdTitulo(), MovimentacaoService.ResumoRealizacaoTitulo.ZERO)
+                          .totalRealizado();
+                  return montarItem(titulo, referencia, jaRealizado);
+                })
             .sorted(Comparator.comparing(TituloEmAbertoResponse::dataVencimento))
             .toList();
 
@@ -120,14 +157,11 @@ public class ResumoFinanceiroService {
         janela);
   }
 
-  private TituloEmAbertoResponse montarItem(Titulo titulo, LocalDate referencia) {
-
-    BigDecimal jaRealizado =
-        movimentacaoService.totalRealizadoDoTitulo(titulo.getIdTitulo());
+  private TituloEmAbertoResponse montarItem(
+      Titulo titulo, LocalDate referencia, BigDecimal jaRealizado) {
 
     BigDecimal emAberto = titulo.getValorPrevisto().subtract(jaRealizado);
     if (emAberto.compareTo(BigDecimal.ZERO) < 0) {
-
       emAberto = BigDecimal.ZERO;
     }
 

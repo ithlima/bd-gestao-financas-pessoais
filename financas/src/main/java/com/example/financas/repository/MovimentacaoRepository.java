@@ -4,12 +4,14 @@ import com.example.financas.entity.Movimentacao;
 import com.example.financas.entity.TipoMovimentacao;
 import com.example.financas.entity.Usuario;
 import com.example.financas.repository.projection.DreRealizadoProjection;
+import com.example.financas.repository.projection.TituloRealizacaoProjection;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 public interface MovimentacaoRepository extends JpaRepository<Movimentacao, Long> {
@@ -42,6 +44,63 @@ public interface MovimentacaoRepository extends JpaRepository<Movimentacao, Long
       Long usuarioId, LocalDate dataInicio, LocalDate dataFim);
 
   List<Movimentacao> findByUsuarioIdUsuarioAndTituloIsNull(Long usuarioId);
+
+  long countByTituloIdTitulo(Long tituloId);
+
+  boolean existsByTituloIdTitulo(Long tituloId);
+
+  @Query(
+      """
+      SELECT m.titulo.idTitulo AS tituloId,
+             COALESCE(SUM(m.valor), 0) AS totalRealizado,
+             COUNT(m) AS quantidadeMovimentacoes
+        FROM Movimentacao m
+       WHERE m.titulo.idTitulo IN :tituloIds
+       GROUP BY m.titulo.idTitulo
+      """)
+  List<TituloRealizacaoProjection> resumirRealizacaoPorTitulos(
+      @Param("tituloIds") Collection<Long> tituloIds);
+
+  @Query(
+      """
+      SELECT m FROM Movimentacao m
+        JOIN FETCH m.conta
+        LEFT JOIN FETCH m.categoria
+        LEFT JOIN FETCH m.titulo
+       WHERE m.usuario.idUsuario = :usuarioId
+         AND (:tipo IS NULL OR m.tipo = :tipo)
+      """)
+  List<Movimentacao> findComDetalhesFiltrado(
+      @Param("usuarioId") Long usuarioId, @Param("tipo") TipoMovimentacao tipo);
+
+  @Query(
+      """
+      SELECT m FROM Movimentacao m
+        JOIN FETCH m.conta
+        LEFT JOIN FETCH m.categoria
+        LEFT JOIN FETCH m.titulo
+       WHERE m.usuario.idUsuario = :usuarioId
+         AND m.data BETWEEN :dataInicio AND :dataFim
+         AND (:tipo IS NULL OR m.tipo = :tipo)
+       ORDER BY m.data ASC
+      """)
+  List<Movimentacao> findComDetalhesPorPeriodoFiltrado(
+      @Param("usuarioId") Long usuarioId,
+      @Param("dataInicio") LocalDate dataInicio,
+      @Param("dataFim") LocalDate dataFim,
+      @Param("tipo") TipoMovimentacao tipo);
+
+  @Query(
+      """
+      SELECT m FROM Movimentacao m
+        JOIN FETCH m.conta
+        LEFT JOIN FETCH m.categoria
+        LEFT JOIN FETCH m.titulo
+       WHERE m.conta.idConta = :contaId
+       ORDER BY m.data ASC, m.idMovimentacao ASC
+      """)
+  List<Movimentacao> findComDetalhesByContaIdOrderByDataAscIdMovimentacaoAsc(
+      @Param("contaId") Long contaId);
 
   @Query("SELECT COALESCE(SUM(m.valor), 0) FROM Movimentacao m WHERE m.titulo.idTitulo = :tituloId")
   BigDecimal somarRealizadoDoTitulo(@Param("tituloId") Long tituloId);

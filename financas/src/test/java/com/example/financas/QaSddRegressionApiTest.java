@@ -5,6 +5,10 @@ import com.example.financas.entity.Usuario;
 import com.example.financas.repository.UsuarioRepository;
 import com.example.financas.service.EmailService;
 import com.example.financas.service.RecuperacaoSenhaCodigoService;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.PersistenceUnit;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,6 +47,7 @@ class QaSddRegressionApiTest {
   @Autowired private PasswordEncoder passwordEncoder;
   @Autowired private RecuperacaoSenhaCodigoService recuperacaoSenhaCodigoService;
   @MockitoSpyBean private EmailService emailService;
+  @PersistenceUnit private EntityManagerFactory entityManagerFactory;
 
   private String tokenAna;
 
@@ -615,5 +620,190 @@ class QaSddRegressionApiTest {
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.mensagem").value(
             "Movimentação imediata não pode ter data futura. Utilize a opção de agendamento"));
+  }
+
+  @Test
+  @DisplayName("SPEC-007: Listagens e resumo executam número constante de queries SQL (sem N+1)")
+  void listagensEResumoExecutamNumeroConstanteDeQueriesSql() throws Exception {
+    Long poupancaId = criarPoupancaAna();
+    LocalDate hoje = LocalDate.now();
+    LocalDate ontem = hoje.minusDays(2);
+    LocalDate amanha = hoje.plusDays(3);
+
+    // 6 títulos (3 despesas em categorias distintas + 3 receitas, misturando vencidos e a vencer)
+    Long t1 = criarTituloApi("Aluguel", "1200.00", ontem, "DESPESA", 1L);
+    Long t2 = criarTituloApi("Cinema", "120.00", amanha, "DESPESA", 3L);
+    criarTituloApi("Internet", "100.00", ontem, "DESPESA", 1L);
+    Long t4 = criarTituloApi("Salário", "5000.00", hoje, "RECEITA", 2L);
+    Long t5 = criarTituloApi("Bônus", "800.00", amanha, "RECEITA", 2L);
+    criarTituloApi("Reembolso", "250.00", ontem, "RECEITA", 2L);
+
+    // Liquidações parciais e totais (4 movimentações vinculadas)
+    pagarOuReceberApi(t1, "pagar", "600.00", hoje, 1L);
+    pagarOuReceberApi(t2, "pagar", "50.00", hoje, 1L);
+    pagarOuReceberApi(t4, "receber", "5000.00", hoje, 1L);
+    pagarOuReceberApi(t5, "receber", "300.00", hoje, 1L);
+
+    // 2 movimentações avulsas + 1 transferência pareada (4 movimentações extras => 8 no total)
+    criarMovimentacaoAvulsaApi("Café", "20.00", "DESPESA", hoje, 3L, 1L);
+    criarMovimentacaoAvulsaApi("Cashback", "15.00", "RECEITA", hoje, 2L, 1L);
+    mockMvc
+        .perform(
+            post("/api/v1/movimentacoes/transferir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    String.format(
+                        Locale.ROOT,
+                        """
+                        {"contaOrigemId": 1, "contaDestinoId": %d, "valor": 100.0, "data": "%s", "agendado": false}
+                        """,
+                        poupancaId,
+                        hoje))
+                .header("Authorization", tokenAna))
+        .andExpect(status().isOk());
+
+    Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    boolean anteriormenteAtivo = stats.isStatisticsEnabled();
+    stats.setStatisticsEnabled(true);
+    try {
+      stats.clear();
+      mockMvc
+          .perform(get("/api/v1/usuarios/me").header("Authorization", tokenAna))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.email").value("ana@teste.com"));
+      long queriesMe = stats.getPrepareStatementCount();
+      assertTrue(queriesMe <= 1, "Esperava <= 1 query em /usuarios/me, executou: " + queriesMe);
+
+      stats.clear();
+      mockMvc
+          .perform(get("/api/v1/titulos").param("usuarioId", "1").header("Authorization", tokenAna))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$", hasSize(6)));
+      long queriesTitulos = stats.getPrepareStatementCount();
+      assertTrue(
+          queriesTitulos <= 3,
+          "Esperava <= 3 queries em /titulos (sem N+1), executou: " + queriesTitulos);
+
+      stats.clear();
+      mockMvc
+          .perform(
+              get("/api/v1/resumo-financeiro")
+                  .param("usuarioId", "1")
+                  .header("Authorization", tokenAna))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.totalAPagar").value(770.0))
+          .andExpect(jsonPath("$.totalAReceber").value(750.0));
+      long queriesResumo = stats.getPrepareStatementCount();
+      assertTrue(
+          queriesResumo <= 4,
+          "Esperava <= 4 queries em /resumo-financeiro (sem N+1), executou: " + queriesResumo);
+
+      stats.clear();
+      mockMvc
+          .perform(
+              get("/api/v1/movimentacoes")
+                  .param("usuarioId", "1")
+                  .header("Authorization", tokenAna))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$", hasSize(8)));
+      long queriesMovs = stats.getPrepareStatementCount();
+      assertTrue(
+          queriesMovs <= 2,
+          "Esperava <= 2 queries em /movimentacoes (sem N+1), executou: " + queriesMovs);
+
+      stats.clear();
+      mockMvc
+          .perform(
+              get("/api/v1/dre")
+                  .param("usuarioId", "1")
+                  .param("inicio", ontem.minusDays(5).toString())
+                  .param("fim", amanha.plusDays(5).toString())
+                  .param("modo", "comparativo")
+                  .header("Authorization", tokenAna))
+          .andExpect(status().isOk());
+      long queriesDre = stats.getPrepareStatementCount();
+      assertTrue(
+          queriesDre <= 5,
+          "Esperava <= 5 queries em /dre (sem N+1), executou: " + queriesDre);
+    } finally {
+      stats.setStatisticsEnabled(anteriormenteAtivo);
+    }
+  }
+
+  private Long criarTituloApi(
+      String descricao, String valor, LocalDate vencimento, String tipo, Long categoriaId)
+      throws Exception {
+    String payload =
+        String.format(
+            Locale.ROOT,
+            """
+            {"descricao":"%s","valorPrevisto":%s,"dataVencimento":"%s","tipo":"%s","categoriaId":%d,"usuarioId":1}
+            """,
+            descricao,
+            valor,
+            vencimento,
+            tipo,
+            categoriaId);
+    String resp =
+        mockMvc
+            .perform(
+                post("/api/v1/titulos")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(payload)
+                    .header("Authorization", tokenAna))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return Long.valueOf(resp.replaceAll(".*\"idTitulo\"\\s*:\\s*(\\d+).*", "$1"));
+  }
+
+  private void pagarOuReceberApi(
+      Long tituloId, String acao, String valor, LocalDate data, Long contaId) throws Exception {
+    String payload =
+        String.format(
+            Locale.ROOT,
+            """
+            {"valor":%s,"data":"%s","contaId":%d,"usuarioId":1}
+            """,
+            valor,
+            data,
+            contaId);
+    mockMvc
+        .perform(
+            post("/api/v1/titulos/" + tituloId + "/" + acao)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload)
+                .header("Authorization", tokenAna))
+        .andExpect(status().isOk());
+  }
+
+  private void criarMovimentacaoAvulsaApi(
+      String descricao,
+      String valor,
+      String tipo,
+      LocalDate data,
+      Long categoriaId,
+      Long contaId)
+      throws Exception {
+    String payload =
+        String.format(
+            Locale.ROOT,
+            """
+            {"descricao":"%s","valor":%s,"tipo":"%s","data":"%s","categoriaId":%d,"contaId":%d,"usuarioId":1,"agendado":false}
+            """,
+            descricao,
+            valor,
+            tipo,
+            data,
+            categoriaId,
+            contaId);
+    mockMvc
+        .perform(
+            post("/api/v1/movimentacoes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload)
+                .header("Authorization", tokenAna))
+        .andExpect(status().isCreated());
   }
 }

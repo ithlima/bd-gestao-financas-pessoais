@@ -6,6 +6,8 @@ import { ThemeProvider } from "next-themes";
 import { SkulletProvider } from "skullet/react";
 import { AuthProvider } from "@/lib/auth";
 import { ApiError } from "@/lib/api";
+import { deveTentarNovamenteRequisicao } from "@/lib/domain-rules";
+import { SlowRequestBanner } from "@/components/slow-request-banner";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -15,9 +17,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 15_000,
+            staleTime: 30_000,
             refetchOnWindowFocus: false,
-            retry: (count, error) => !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 1,
+            retry: (count, error) =>
+              deveTentarNovamenteRequisicao(count, error instanceof ApiError ? error.status : undefined),
+            retryDelay: 2_000,
           },
         },
       }),
@@ -40,6 +44,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
             >
               {children}
             </SkulletProvider>
+            <SlowRequestBanner />
             <Toaster position="top-right" richColors={false} closeButton />
           </TooltipProvider>
         </AuthProvider>

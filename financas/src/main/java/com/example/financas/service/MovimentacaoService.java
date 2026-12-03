@@ -16,15 +16,24 @@ import com.example.financas.exception.RegraNegocioException;
 import com.example.financas.mapper.MovimentacaoMapper;
 import com.example.financas.repository.MovimentacaoRepository;
 import com.example.financas.repository.TituloRepository;
+import com.example.financas.repository.projection.TituloRealizacaoProjection;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class MovimentacaoService {
+
+  public record ResumoRealizacaoTitulo(BigDecimal totalRealizado, int quantidadeMovimentacoes) {
+    public static final ResumoRealizacaoTitulo ZERO =
+        new ResumoRealizacaoTitulo(BigDecimal.ZERO, 0);
+  }
 
   private final MovimentacaoRepository movimentacaoRepository;
   private final TituloRepository tituloRepository;
@@ -61,14 +70,10 @@ public class MovimentacaoService {
 
     if (inicio != null) {
       movimentacoes =
-          movimentacaoRepository.findByUsuarioIdUsuarioAndDataBetweenOrderByDataAsc(
-              usuarioId, inicio, fim);
+          movimentacaoRepository.findComDetalhesPorPeriodoFiltrado(
+              usuarioId, inicio, fim, tipo);
     } else {
-      movimentacoes = movimentacaoRepository.findByUsuarioIdUsuario(usuarioId);
-    }
-
-    if (tipo != null) {
-      movimentacoes = movimentacoes.stream().filter(m -> m.getTipo() == tipo).toList();
+      movimentacoes = movimentacaoRepository.findComDetalhesFiltrado(usuarioId, tipo);
     }
 
     return movimentacoes.stream().map(MovimentacaoMapper::toResponse).toList();
@@ -91,7 +96,9 @@ public class MovimentacaoService {
   @Transactional(readOnly = true)
   public List<MovimentacaoResponse> extratoDaConta(Long contaId) {
     contaService.buscarEntidade(contaId);
-    return movimentacaoRepository.findByContaIdContaOrderByDataAscIdMovimentacaoAsc(contaId).stream()
+    return movimentacaoRepository
+        .findComDetalhesByContaIdOrderByDataAscIdMovimentacaoAsc(contaId)
+        .stream()
         .map(MovimentacaoMapper::toResponse)
         .toList();
   }
@@ -193,13 +200,32 @@ public class MovimentacaoService {
   }
 
   @Transactional(readOnly = true)
+  public Map<Long, ResumoRealizacaoTitulo> resumirRealizacaoPorTitulos(Collection<Long> tituloIds) {
+    if (tituloIds == null || tituloIds.isEmpty()) {
+      return Map.of();
+    }
+    Map<Long, ResumoRealizacaoTitulo> resumo = new HashMap<>();
+    for (TituloRealizacaoProjection proj :
+        movimentacaoRepository.resumirRealizacaoPorTitulos(tituloIds)) {
+      BigDecimal total =
+          proj.getTotalRealizado() != null ? proj.getTotalRealizado() : BigDecimal.ZERO;
+      int quantidade =
+          proj.getQuantidadeMovimentacoes() != null
+              ? proj.getQuantidadeMovimentacoes().intValue()
+              : 0;
+      resumo.put(proj.getTituloId(), new ResumoRealizacaoTitulo(total, quantidade));
+    }
+    return resumo;
+  }
+
+  @Transactional(readOnly = true)
   public int contarMovimentacoesDoTitulo(Long tituloId) {
-    return movimentacaoRepository.findByTituloIdTitulo(tituloId).size();
+    return (int) movimentacaoRepository.countByTituloIdTitulo(tituloId);
   }
 
   @Transactional(readOnly = true)
   public boolean temMovimentacaoVinculada(Long tituloId) {
-    return !movimentacaoRepository.findByTituloIdTitulo(tituloId).isEmpty();
+    return movimentacaoRepository.existsByTituloIdTitulo(tituloId);
   }
 
   @Transactional(readOnly = true)

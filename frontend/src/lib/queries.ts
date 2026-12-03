@@ -1,9 +1,10 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError, request } from "@/lib/api";
 import { useUsuarioId } from "@/lib/auth";
+import { type EscopoInvalidacao, obterChavesInvalidacao } from "@/lib/domain-rules";
 import type {
   Categoria,
   CategoriaRequest,
@@ -39,15 +40,22 @@ export function notifyError(error: unknown) {
   toast.error("Erro inesperado", { description: "Tente novamente em instantes." });
 }
 
+function invalidarEscopo(queryClient: QueryClient, escopo: EscopoInvalidacao) {
+  for (const chave of obterChavesInvalidacao(escopo)) {
+    void queryClient.invalidateQueries({ queryKey: [chave] });
+  }
+}
+
 function useFinanceMutation<TVariables, TResult>(
   fn: (variables: TVariables) => Promise<TResult>,
+  escopo: EscopoInvalidacao,
   sucesso?: string,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries();
+    onSuccess: () => {
+      invalidarEscopo(queryClient, escopo);
       if (sucesso) toast.success(sucesso);
     },
     onError: notifyError,
@@ -85,6 +93,7 @@ export function useSalvarConta() {
       id
         ? request<Conta>(`/contas/${id}`, { method: "PUT", body: data })
         : request<Conta>("/contas", { method: "POST", body: data }),
+    "conta",
     "Conta salva",
   );
 }
@@ -92,6 +101,7 @@ export function useSalvarConta() {
 export function useRemoverConta() {
   return useFinanceMutation(
     (id: number) => request<void>(`/contas/${id}`, { method: "DELETE" }),
+    "conta",
     "Conta removida",
   );
 }
@@ -111,6 +121,7 @@ export function useSalvarCategoria() {
       id
         ? request<Categoria>(`/categorias/${id}`, { method: "PUT", body: data })
         : request<Categoria>("/categorias", { method: "POST", body: data }),
+    "categoria",
     "Categoria salva",
   );
 }
@@ -118,6 +129,7 @@ export function useSalvarCategoria() {
 export function useRemoverCategoria() {
   return useFinanceMutation(
     (id: number) => request<void>(`/categorias/${id}`, { method: "DELETE" }),
+    "categoria",
     "Categoria removida",
   );
 }
@@ -127,7 +139,7 @@ export interface FiltroTitulos {
   situacao?: SituacaoTitulo;
 }
 
-export function useTitulos(filtro: FiltroTitulos) {
+export function useTitulos(filtro: FiltroTitulos, enabled = true) {
   const usuarioId = useUsuarioId();
   return useQuery({
     queryKey: ["titulos", usuarioId, filtro.tipo ?? "TODOS", filtro.situacao ?? "TODAS"],
@@ -135,7 +147,7 @@ export function useTitulos(filtro: FiltroTitulos) {
       request<Titulo[]>("/titulos", {
         params: { usuarioId, tipo: filtro.tipo, situacao: filtro.situacao },
       }),
-    enabled: usuarioId > 0,
+    enabled: usuarioId > 0 && enabled,
   });
 }
 
@@ -147,12 +159,12 @@ export function useTitulo(id: number | null) {
   });
 }
 
-export function useTitulosVencidos(referencia?: string) {
+export function useTitulosVencidos(referencia?: string, enabled = true) {
   const usuarioId = useUsuarioId();
   return useQuery({
     queryKey: ["titulos-vencidos", usuarioId, referencia ?? "hoje"],
     queryFn: () => request<Titulo[]>("/titulos/vencidos", { params: { usuarioId, referencia } }),
-    enabled: usuarioId > 0,
+    enabled: usuarioId > 0 && enabled,
   });
 }
 
@@ -162,6 +174,7 @@ export function useSalvarTitulo() {
       id
         ? request<Titulo>(`/titulos/${id}`, { method: "PUT", body: data })
         : request<Titulo>("/titulos", { method: "POST", body: data }),
+    "titulo",
     "Título salvo",
   );
 }
@@ -173,12 +186,14 @@ export function useLiquidarTitulo() {
         method: "POST",
         body: data,
       }),
+    "liquidacao",
   );
 }
 
 export function useCancelarTitulo() {
   return useFinanceMutation(
     (id: number) => request<Titulo>(`/titulos/${id}/cancelar`, { method: "POST" }),
+    "titulo",
     "Título cancelado",
   );
 }
@@ -186,6 +201,7 @@ export function useCancelarTitulo() {
 export function useRemoverTitulo() {
   return useFinanceMutation(
     (id: number) => request<void>(`/titulos/${id}`, { method: "DELETE" }),
+    "titulo",
     "Título removido",
   );
 }
@@ -196,7 +212,7 @@ export interface FiltroMovimentacoes {
   tipo?: TipoMovimentacao;
 }
 
-export function useMovimentacoes(filtro: FiltroMovimentacoes = {}) {
+export function useMovimentacoes(filtro: FiltroMovimentacoes = {}, enabled = true) {
   const usuarioId = useUsuarioId();
   return useQuery({
     queryKey: [
@@ -210,7 +226,7 @@ export function useMovimentacoes(filtro: FiltroMovimentacoes = {}) {
       request<Movimentacao[]>("/movimentacoes", {
         params: { usuarioId, inicio: filtro.inicio, fim: filtro.fim, tipo: filtro.tipo },
       }),
-    enabled: usuarioId > 0,
+    enabled: usuarioId > 0 && enabled,
   });
 }
 
@@ -227,8 +243,8 @@ export function useRegistrarMovimentacao() {
   return useMutation({
     mutationFn: (data: MovimentacaoRequest) =>
       request<Movimentacao>("/movimentacoes", { method: "POST", body: data }),
-    onSuccess: async (resultado) => {
-      await queryClient.invalidateQueries();
+    onSuccess: (resultado) => {
+      invalidarEscopo(queryClient, "movimentacao");
       if (resultado.agendada) {
         toast.success("Lançamento agendado", {
           description: "O saldo da conta não será alterado até a data programada.",
@@ -246,8 +262,8 @@ export function useTransferir() {
   return useMutation({
     mutationFn: (data: TransferenciaRequest) =>
       request<TransferenciaResponse>("/movimentacoes/transferir", { method: "POST", body: data }),
-    onSuccess: async (resultado) => {
-      await queryClient.invalidateQueries();
+    onSuccess: (resultado) => {
+      invalidarEscopo(queryClient, "movimentacao");
       if (resultado.agendada) {
         toast.success("Transferência agendada", {
           description: "Os saldos não serão alterados até a data programada.",
@@ -263,6 +279,7 @@ export function useTransferir() {
 export function useEstornar() {
   return useFinanceMutation(
     (id: number) => request<void>(`/movimentacoes/${id}/estornar`, { method: "POST" }),
+    "estorno",
     "Movimentação estornada",
   );
 }
@@ -311,6 +328,7 @@ export function useAtualizarUsuario() {
   return useFinanceMutation(
     ({ id, data }: { id: number; data: UsuarioRequest }) =>
       request<Usuario>(`/usuarios/${id}`, { method: "PUT", body: data }),
+    "usuario",
     "Perfil atualizado",
   );
 }

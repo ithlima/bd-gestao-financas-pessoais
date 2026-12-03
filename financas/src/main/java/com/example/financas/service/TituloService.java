@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class TituloService {
@@ -46,16 +47,8 @@ public class TituloService {
   public List<TituloResponse> listar(
       Long usuarioId, TipoMovimentacao tipo, SituacaoTitulo situacao) {
 
-    List<Titulo> titulos = tituloRepository.findByUsuarioIdUsuario(usuarioId);
-
-    if (tipo != null) {
-      titulos = titulos.stream().filter(t -> t.getTipo() == tipo).toList();
-    }
-    if (situacao != null) {
-      titulos = titulos.stream().filter(t -> t.getSituacao() == situacao).toList();
-    }
-
-    return titulos.stream().map(this::toResponse).toList();
+    List<Titulo> titulos = tituloRepository.findComCategoriaFiltrado(usuarioId, tipo, situacao);
+    return toResponsesEmLote(titulos, LocalDate.now());
   }
 
   @Transactional(readOnly = true)
@@ -74,16 +67,12 @@ public class TituloService {
 
   @Transactional(readOnly = true)
   public List<TituloResponse> listarVencidos(Long usuarioId, LocalDate referencia) {
-    return listarEntidadesVencidas(usuarioId, referencia).stream()
-        .map(this::toResponse)
-        .toList();
+    return toResponsesEmLote(listarEntidadesVencidas(usuarioId, referencia), referencia);
   }
 
   @Transactional(readOnly = true)
   public List<Titulo> listarEntidadesVencidas(Long usuarioId, LocalDate referencia) {
-    return tituloRepository
-        .findByUsuarioIdUsuarioAndSituacaoAndDataVencimentoBeforeOrderByDataVencimentoAsc(
-            usuarioId, SituacaoTitulo.PENDENTE, referencia);
+    return tituloRepository.findComCategoriaVencidos(usuarioId, SituacaoTitulo.PENDENTE, referencia);
   }
 
   @Transactional(readOnly = true)
@@ -110,7 +99,7 @@ public class TituloService {
     titulo.setUsuario(usuario);
     titulo.setSituacao(SituacaoTitulo.PENDENTE);
 
-    return toResponse(tituloRepository.save(titulo));
+    return TituloMapper.toResponse(tituloRepository.save(titulo), BigDecimal.ZERO, 0);
   }
 
   @Transactional
@@ -274,9 +263,34 @@ public class TituloService {
   }
 
   private TituloResponse toResponse(Titulo titulo) {
+    Map<Long, MovimentacaoService.ResumoRealizacaoTitulo> realizacoes =
+        movimentacaoService.resumirRealizacaoPorTitulos(List.of(titulo.getIdTitulo()));
+    MovimentacaoService.ResumoRealizacaoTitulo resumo =
+        realizacoes.getOrDefault(
+            titulo.getIdTitulo(), MovimentacaoService.ResumoRealizacaoTitulo.ZERO);
     return TituloMapper.toResponse(
-        titulo,
-        movimentacaoService.totalRealizadoDoTitulo(titulo.getIdTitulo()),
-        movimentacaoService.contarMovimentacoesDoTitulo(titulo.getIdTitulo()));
+        titulo, resumo.totalRealizado(), resumo.quantidadeMovimentacoes());
+  }
+
+  private List<TituloResponse> toResponsesEmLote(List<Titulo> titulos, LocalDate referencia) {
+    if (titulos.isEmpty()) {
+      return List.of();
+    }
+    List<Long> ids = titulos.stream().map(Titulo::getIdTitulo).toList();
+    Map<Long, MovimentacaoService.ResumoRealizacaoTitulo> realizacoes =
+        movimentacaoService.resumirRealizacaoPorTitulos(ids);
+    return titulos.stream()
+        .map(
+            titulo -> {
+              MovimentacaoService.ResumoRealizacaoTitulo resumo =
+                  realizacoes.getOrDefault(
+                      titulo.getIdTitulo(), MovimentacaoService.ResumoRealizacaoTitulo.ZERO);
+              return TituloMapper.toResponse(
+                  titulo,
+                  resumo.totalRealizado(),
+                  resumo.quantidadeMovimentacoes(),
+                  referencia);
+            })
+        .toList();
   }
 }

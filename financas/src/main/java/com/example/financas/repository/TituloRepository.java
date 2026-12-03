@@ -34,6 +34,43 @@ public interface TituloRepository extends JpaRepository<Titulo, Long> {
   List<Titulo> findByUsuarioIdUsuarioAndSituacaoAndDataVencimentoBeforeOrderByDataVencimentoAsc(
       Long usuarioId, SituacaoTitulo situacao, LocalDate referencia);
 
+  @Query(
+      """
+      SELECT t FROM Titulo t
+        JOIN FETCH t.categoria
+       WHERE t.usuario.idUsuario = :usuarioId
+         AND (:tipo IS NULL OR t.tipo = :tipo)
+         AND (:situacao IS NULL OR t.situacao = :situacao)
+      """)
+  List<Titulo> findComCategoriaFiltrado(
+      @Param("usuarioId") Long usuarioId,
+      @Param("tipo") TipoMovimentacao tipo,
+      @Param("situacao") SituacaoTitulo situacao);
+
+  @Query(
+      """
+      SELECT t FROM Titulo t
+        JOIN FETCH t.categoria
+       WHERE t.usuario.idUsuario = :usuarioId
+         AND t.situacao = :situacao
+      """)
+  List<Titulo> findComCategoriaByUsuarioIdAndSituacao(
+      @Param("usuarioId") Long usuarioId, @Param("situacao") SituacaoTitulo situacao);
+
+  @Query(
+      """
+      SELECT t FROM Titulo t
+        JOIN FETCH t.categoria
+       WHERE t.usuario.idUsuario = :usuarioId
+         AND t.situacao = :situacao
+         AND t.dataVencimento < :referencia
+       ORDER BY t.dataVencimento ASC
+      """)
+  List<Titulo> findComCategoriaVencidos(
+      @Param("usuarioId") Long usuarioId,
+      @Param("situacao") SituacaoTitulo situacao,
+      @Param("referencia") LocalDate referencia);
+
   @Modifying
   @Query(
       "UPDATE Titulo t SET t.situacao = com.example.financas.entity.SituacaoTitulo.PAGO, "

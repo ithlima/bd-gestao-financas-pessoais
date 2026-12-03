@@ -40,11 +40,14 @@ export default function TitulosPage() {
   const [situacao, setSituacao] = useState<FiltroSituacao>("TODAS");
   const [referencia, setReferencia] = useState<string | undefined>();
 
-  const listagem = useTitulos({
-    tipo: tipo === "TODOS" ? undefined : tipo,
-    situacao: situacao === "TODAS" ? undefined : situacao,
-  });
-  const vencidos = useTitulosVencidos(referencia);
+  const listagem = useTitulos(
+    {
+      tipo: tipo === "TODOS" ? undefined : tipo,
+      situacao: situacao === "TODAS" ? undefined : situacao,
+    },
+    visao === "todos",
+  );
+  const vencidos = useTitulosVencidos(referencia, visao === "vencidos");
   const consulta = visao === "todos" ? listagem : vencidos;
   const titulos = consulta.data ?? [];
 

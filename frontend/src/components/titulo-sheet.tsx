@@ -22,7 +22,7 @@ interface TituloSheetProps {
 
 export function TituloSheet({ id, onOpenChange, onLiquidar }: TituloSheetProps) {
   const { data: titulo } = useTitulo(id);
-  const movimentacoes = useMovimentacoes();
+  const movimentacoes = useMovimentacoes({}, !!id);
   const estornar = useEstornar();
   const [estornando, setEstornando] = useState<Movimentacao | null>(null);
 

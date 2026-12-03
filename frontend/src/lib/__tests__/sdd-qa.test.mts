@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import {
   calcularLimitesCalendario,
   calcularSaldosExtrato,
+  deveTentarNovamenteRequisicao,
+  extrairTitulosVencidosDoResumo,
   normalizarCodigoRecuperacao,
+  obterChavesInvalidacao,
   resolverMudancaDataLancamento,
   resumirMovimentacoesRealizadas,
   validarCodigoRecuperacao,
@@ -154,4 +157,65 @@ test("SPEC-006: Normalização e validação do código de recuperação de 6 d�
   assert.equal(validarCodigoRecuperacao(" 000421 "), true);
   assert.equal(validarCodigoRecuperacao("12345"), false);
   assert.equal(validarCodigoRecuperacao("12345a"), false);
+});
+
+test("SPEC-007: Retry automático ocorre apenas 1 vez para falhas transitórias 502/503/504", () => {
+  assert.equal(deveTentarNovamenteRequisicao(0, 502), true);
+  assert.equal(deveTentarNovamenteRequisicao(0, 503), true);
+  assert.equal(deveTentarNovamenteRequisicao(0, 504), true);
+
+  assert.equal(deveTentarNovamenteRequisicao(1, 504), false);
+  assert.equal(deveTentarNovamenteRequisicao(0, 408), false);
+  assert.equal(deveTentarNovamenteRequisicao(0, 401), false);
+  assert.equal(deveTentarNovamenteRequisicao(0, 422), false);
+  assert.equal(deveTentarNovamenteRequisicao(0, 500), false);
+  assert.equal(deveTentarNovamenteRequisicao(0, 0), false);
+  assert.equal(deveTentarNovamenteRequisicao(0, undefined), false);
+});
+
+test("SPEC-007: Extração de vencidos do resumo unifica pagar e receber em ordem cronológica", () => {
+  assert.deepEqual(extrairTitulosVencidosDoResumo(null), []);
+  assert.deepEqual(extrairTitulosVencidosDoResumo(undefined), []);
+
+  const vencidos = extrairTitulosVencidosDoResumo({
+    contasAPagar: {
+      vencidos: [
+        { idTitulo: 5, dataVencimento: "2026-11-20" },
+        { idTitulo: 2, dataVencimento: "2026-11-10" },
+      ],
+    },
+    contasAReceber: {
+      vencidos: [
+        { idTitulo: 3, dataVencimento: "2026-11-10" },
+        { idTitulo: 1, dataVencimento: "2026-11-05" },
+      ],
+    },
+  });
+
+  assert.deepEqual(
+    vencidos.map((t) => t.idTitulo),
+    [1, 2, 3, 5],
+  );
+});
+
+test("SPEC-007: Invalidação escopada restringe chaves afetadas por entidade", () => {
+  const conta = obterChavesInvalidacao("conta");
+  assert.ok(conta.includes("contas"));
+  assert.equal(conta.includes("titulos"), false);
+  assert.equal(conta.includes("dre"), false);
+
+  const movimentacao = obterChavesInvalidacao("movimentacao");
+  assert.ok(movimentacao.includes("movimentacoes"));
+  assert.ok(movimentacao.includes("contas"));
+  assert.equal(movimentacao.includes("categorias"), false);
+  assert.equal(movimentacao.includes("titulos"), false);
+
+  assert.deepEqual(obterChavesInvalidacao("usuario"), []);
+
+  for (const escopo of ["liquidacao", "estorno"] as const) {
+    const chaves = obterChavesInvalidacao(escopo);
+    for (const esperada of ["contas", "titulos", "movimentacoes", "resumo", "dre"]) {
+      assert.ok(chaves.includes(esperada), `Escopo ${escopo} deve invalidar ${esperada}`);
+    }
+  }
 });

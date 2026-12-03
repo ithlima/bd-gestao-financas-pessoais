@@ -2,7 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getToken, request, setToken, UNAUTHORIZED_EVENT } from "@/lib/api";
+import { toast } from "sonner";
+import { ApiError, getToken, request, setToken, UNAUTHORIZED_EVENT } from "@/lib/api";
+import { deveTentarNovamenteRequisicao } from "@/lib/domain-rules";
 import type { LoginResponse, Usuario } from "@/lib/types";
 
 type Status = "carregando" | "autenticado" | "anonimo";
@@ -37,15 +39,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ativo = false;
       };
     }
-    request<Usuario>("/usuarios/me")
+    const carregarSessao = async () => {
+      try {
+        return await request<Usuario>("/usuarios/me");
+      } catch (erro) {
+        const statusErro = erro instanceof ApiError ? erro.status : undefined;
+        if (deveTentarNovamenteRequisicao(0, statusErro)) {
+          await new Promise((resolve) => setTimeout(resolve, 1_500));
+          return await request<Usuario>("/usuarios/me");
+        }
+        throw erro;
+      }
+    };
+
+    carregarSessao()
       .then((me) => {
         if (!ativo) return;
         setUsuario(me);
         setStatus("autenticado");
       })
-      .catch(() => {
+      .catch((erro) => {
         if (!ativo) return;
-        setToken(null);
+        const statusErro = erro instanceof ApiError ? erro.status : undefined;
+        if (statusErro === 401 || statusErro === 403) {
+          setToken(null);
+        } else if (erro instanceof ApiError) {
+          toast.error(erro.titulo, { description: erro.message });
+        }
         setStatus("anonimo");
       });
     return () => {

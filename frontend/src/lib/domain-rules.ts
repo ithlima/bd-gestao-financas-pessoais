@@ -170,3 +170,80 @@ export function normalizarCodigoRecuperacao(valor: string): string {
 export function validarCodigoRecuperacao(codigo: string): boolean {
   return /^\d{6}$/.test(codigo.trim());
 }
+
+const STATUS_TRANSITORIOS_COLD_START = new Set([502, 503, 504]);
+
+/**
+ * Permite 1 nova tentativa apenas em falhas transitórias de gateway/cold start (502, 503, 504).
+ */
+export function deveTentarNovamenteRequisicao(tentativas: number, status?: number): boolean {
+  if (tentativas >= 1) {
+    return false;
+  }
+  return status !== undefined && STATUS_TRANSITORIOS_COLD_START.has(status);
+}
+
+/**
+ * Unifica os títulos vencidos de contas a pagar e a receber já retornados pelo resumo financeiro.
+ */
+export function extrairTitulosVencidosDoResumo<T extends { idTitulo: number; dataVencimento: string }>(
+  resumo?: {
+    contasAPagar?: { vencidos?: ReadonlyArray<T> };
+    contasAReceber?: { vencidos?: ReadonlyArray<T> };
+  } | null,
+): T[] {
+  if (!resumo) {
+    return [];
+  }
+  const pagar = resumo.contasAPagar?.vencidos ?? [];
+  const receber = resumo.contasAReceber?.vencidos ?? [];
+  return [...pagar, ...receber].sort(
+    (a, b) => a.dataVencimento.localeCompare(b.dataVencimento) || a.idTitulo - b.idTitulo,
+  );
+}
+
+export type EscopoInvalidacao =
+  | "conta"
+  | "categoria"
+  | "titulo"
+  | "liquidacao"
+  | "movimentacao"
+  | "estorno"
+  | "usuario";
+
+const CHAVES_POR_ESCOPO: Record<EscopoInvalidacao, ReadonlyArray<string>> = {
+  conta: ["contas", "conta", "extrato"],
+  categoria: ["categorias", "titulos", "titulos-vencidos", "movimentacoes", "posicao", "resumo", "dre"],
+  titulo: ["titulos", "titulo", "titulos-vencidos", "posicao", "resumo", "dre"],
+  liquidacao: [
+    "titulos",
+    "titulo",
+    "titulos-vencidos",
+    "posicao",
+    "resumo",
+    "dre",
+    "contas",
+    "conta",
+    "extrato",
+    "movimentacoes",
+  ],
+  movimentacao: ["movimentacoes", "movimentacao", "contas", "conta", "extrato", "dre"],
+  estorno: [
+    "movimentacoes",
+    "movimentacao",
+    "contas",
+    "conta",
+    "extrato",
+    "titulos",
+    "titulo",
+    "titulos-vencidos",
+    "posicao",
+    "resumo",
+    "dre",
+  ],
+  usuario: [],
+};
+
+export function obterChavesInvalidacao(escopo: EscopoInvalidacao): ReadonlyArray<string> {
+  return CHAVES_POR_ESCOPO[escopo];
+}

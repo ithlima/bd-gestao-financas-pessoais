@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Brand } from "@/components/brand";
 import { Spinner } from "@/components/spinner";
+import { aquecerServidor } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -12,6 +13,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     if (status === "autenticado") router.replace("/painel");
+    if (status === "anonimo") aquecerServidor();
   }, [status, router]);
 
   if (status !== "anonimo") {
